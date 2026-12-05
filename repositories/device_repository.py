@@ -239,7 +239,7 @@ class DeviceRepository(BaseRepository):
                 db_ni.gw = ni.gw
 
                 sess.add(db_ni)
-                ### sess.commit()
+                sess.flush()  # присваивает id до сериализации
 
                 return DeviceNetif.model_validate(
                     db_ni.to_dict(

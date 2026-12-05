@@ -50,6 +50,19 @@ def login(
         response: Response
 
 ):
+    return _login(body, response)
+
+
+@auth.post("/login/json", response_model=Token)
+def login_json(
+        body: UserLoginForm,
+        response: Response
+):
+    """JSON-логин для umni-uni tool (Rust-клиент всегда шлёт application/json)."""
+    return _login(body, response)
+
+
+def _login(body: UserLoginForm, response: Response) -> Token:
     user = Auth.authenticate_user(body.username, body.password)
     if user is None:
         raise HTTPException(

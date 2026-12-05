@@ -14,12 +14,14 @@
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 from typing import Annotated
-from fastapi import APIRouter, Depends, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from pydantic import BaseModel, Field
 from classes.auth.auth import Auth
 from classes.devices.device_manager import device_manager
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from classes.storages.device_storage import device_storage
+from config.dependencies import get_ecosystem
 from models.device_model import DeviceUpdateModel
 from models.device_model_relations import DeviceModelWithRelations
 from repositories.device_repository import DeviceRepository
@@ -30,6 +32,14 @@ devices = APIRouter(
     prefix='/devices',
     tags=['devices']
 )
+
+UMNI_PLUGIN_NAME = 'umni_devices'
+
+
+class DeviceTokenRequest(BaseModel):
+    token: str = Field(min_length=11, max_length=128)
+    ip: str | None = Field(None, description="IP устройства (нужен, если сервер ещё не знает устройство)")
+    ips: list[str] | None = Field(None, description="Все известные IPv4 устройства (eth+wifi)")
 
 
 @devices.get('', response_model=list[DeviceModelWithRelations])
@@ -87,6 +97,41 @@ def update_device(
 
     except Exception as e:
         Logger.err(str(e), LoggerType.APP)
+
+
+@devices.put('/{external_id}/token')
+def bind_device_token(
+        external_id: str,
+        body: DeviceTokenRequest,
+        user: Annotated[UserResponseOut, Depends(Auth.get_current_active_user)],
+):
+    """
+    Привязать админский токен UMNI-устройства (передаётся из umni-uni tool).
+    Токен проверяется HMAC-запросом systeminfo, hostname должен совпасть с external_id.
+    Если устройства ещё нет в базе — оно регистрируется.
+    """
+    if not external_id or external_id.strip().lower() == 'unknown':
+        raise HTTPException(422, "Device has no valid hostname (external_id)")
+
+    device = DeviceRepository.get_device_by_external_id(external_id)
+    if device is not None and (device.plugin is None or device.plugin.name != UMNI_PLUGIN_NAME):
+        raise HTTPException(400, "Device is not a UMNI device")
+
+    plugin_service = get_ecosystem().service_runner.get_service_by_name('plugins')
+    plugin = plugin_service.get_plugin_by_name(UMNI_PLUGIN_NAME)
+    if plugin is None:
+        raise HTTPException(503, "UMNI devices plugin is not running")
+
+    result = plugin.bind_token(external_id, body.token, ip=body.ip, ips=body.ips)
+    state = result['state']
+    if state == 'ok':
+        return {'external_id': external_id, 'auth': state, 'created': result['created']}
+    if state == 'mismatch':
+        raise HTTPException(409, "Device hostname does not match external_id")
+    if state == 'required':
+        raise HTTPException(422, "Token rejected by device. Check the token and the device clock (NTP)")
+    tried = ', '.join(result.get('tried') or []) or 'no known address'
+    raise HTTPException(503, f"Device is offline (tried: {tried})")
 
 
 @devices.delete('/{device_id}')

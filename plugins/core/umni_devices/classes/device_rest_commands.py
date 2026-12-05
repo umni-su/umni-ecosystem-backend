@@ -13,11 +13,15 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import hashlib
+import hmac
 import json
-import urllib.error
-import urllib.request
+import secrets
+import time
 import urllib.parse
 from typing import Optional, Dict, Any, List, Literal
+
+import httpx
 from pydantic import BaseModel, Field, AnyHttpUrl, field_validator
 from enum import IntEnum, Enum
 
@@ -103,7 +107,7 @@ class ConfigurationResponse(ResponseBase):
 
 class NetworkInfo(BaseModel):
     """Информация о сетевом подключении"""
-    name: Literal['ethernet', 'wifi']
+    name: str  # ethernet | wifi | wifi_ap | ... (прошивка может добавлять новые)
     mac: str
     ip: str = Field(..., pattern=r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$')
     mask: str = Field(..., pattern=r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$')
@@ -172,7 +176,12 @@ class SettingCapability(str, Enum):
 class SystemInfoData(BaseModel):
     """Данные системной информации"""
     hostname: str
-    capabilities: List[Capability]
+    title: Optional[str] = None
+    fw_ver: Optional[str] = None
+    device: Optional[str] = None
+    # Список capabilities намеренно строками: прошивка добавляет новые (adc1, ...),
+    # и строгий enum ломал бы разбор systeminfo целиком.
+    capabilities: List[str]
     networks: List[NetworkInfo]
     heap: HeapInfo
 
@@ -734,21 +743,44 @@ class AutomationDeleteResponse(ResponseBase):
 # ============ Main Client Class ============
 
 class DeviceRestCommands:
-    def __init__(self, ip_address: str, timeout: int = 10, protocol: str = 'http', token: Optional[str] = None):
+    def __init__(self, ip_address: str, timeout: int = 10, protocol: str = 'http', token: Optional[str] = None,
+                 allow_bearer_fallback: bool = False):
         """
         Инициализация клиента
 
         :param ip_address: IP адрес контроллера
         :param timeout: Таймаут запроса в секундах
         :param protocol: Протокол (http или https)
-        :param token: Токен авторизации (если установлен)
+        :param token: Админский токен контроллера (webserver token). Если задан, запросы подписываются HMAC
+        :param allow_bearer_fallback: При 401 на HMAC повторить запрос с Bearer (токен уходит открытым текстом)
         """
         self.ip = ip_address
         self.protocol = protocol
         self.timeout = timeout
-        # Todo - where to store token?
         self.token = token
-        self.base_url = f"{protocol}://{ip_address}"
+        self.allow_bearer_fallback = allow_bearer_fallback
+        self.last_auth_mode: Optional[str] = None  # hmac | bearer, режим последнего успешного запроса
+        # Допускаем передачу как "192.168.1.10", так и "http://192.168.1.10"
+        self.host = ip_address
+        if '://' in ip_address:
+            parsed = urllib.parse.urlsplit(ip_address)
+            self.protocol = parsed.scheme or protocol
+            self.host = parsed.netloc
+        self.base_url = f"{self.protocol}://{self.host}"
+
+    def _hmac_headers(self, method: str, uri: str, body: bytes) -> Dict[str, str]:
+        """Заголовки admin-HMAC (um_trust). uri включает query-строку, как в req->uri прошивки."""
+        ts = str(int(time.time() * 1000))
+        nonce = secrets.token_hex(16)
+        body_hash = hashlib.sha256(body).hexdigest()
+        canonical = f"UMNI1\n{method}\n{uri}\n{ts}\n{nonce}\n{body_hash}"
+        sig = hmac.new(self.token.encode('utf-8'), canonical.encode('utf-8'), hashlib.sha256).hexdigest()
+        return {
+            'X-UMNI-Device': 'admin',
+            'X-UMNI-Timestamp': ts,
+            'X-UMNI-Nonce': nonce,
+            'X-UMNI-Signature': sig,
+        }
 
     def _request(self, method: str, endpoint: str, data: Optional[Dict] = None,
                  params: Optional[Dict] = None) -> Dict[str, Any]:
@@ -757,57 +789,76 @@ class DeviceRestCommands:
         :return: Ответ от API в виде словаря
         :raises: APIError, ConnectionError, HTTPError, ParseError
         """
-        url = f"{self.base_url}{endpoint}"
+        uri = endpoint
         if params:
-            url += "?" + urllib.parse.urlencode(params)
+            uri += "?" + urllib.parse.urlencode(params)
 
-        headers = {
-            'Content-Type': 'application/json',
-            'Connection': 'close'
-        }
-        if self.token:
-            headers['Authorization'] = f'Bearer {self.token}'
-
-        # Подготовка данных
+        body = b''
         if data is not None:
-            json_data = json.dumps(data, default=lambda x: x.value if isinstance(x, Enum) else x).encode('utf-8')
-            req = urllib.request.Request(url, data=json_data, headers=headers, method=method)
+            body = json.dumps(data, default=lambda x: x.value if isinstance(x, Enum) else x).encode('utf-8')
+
+        if self.token:
+            modes = ['hmac', 'bearer'] if self.allow_bearer_fallback else ['hmac']
         else:
-            req = urllib.request.Request(url, headers=headers, method=method)
+            modes = [None]
+
+        for index, mode in enumerate(modes):
+            headers = {'Content-Type': 'application/json'}
+            if mode == 'hmac':
+                headers.update(self._hmac_headers(method, uri, body))
+            elif mode == 'bearer':
+                headers['Authorization'] = f'Bearer {self.token}'
+            try:
+                response = self._send(method, f"{self.base_url}{uri}", body if data is not None else None, headers)
+                self.last_auth_mode = mode
+                return response
+            except HTTPError as e:
+                if e.status_code == 401 and index < len(modes) - 1:
+                    continue
+                raise
+        raise HTTPError(message='No auth mode succeeded', status_code=401)
+
+    def _send(self, method: str, url: str, body: Optional[bytes], headers: Dict[str, str]) -> Dict[str, Any]:
+        # httpx, в отличие от прошлого urllib-клиента, корректно обрабатывает кириллицу (IDN),
+        # поэтому устройства с hostname вида "umni-XXXX.local" тоже доступны.
+        try:
+            with httpx.Client(timeout=self.timeout) as client:
+                response = client.request(method, url, content=body, headers=headers)
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout, httpx.TimeoutException) as e:
+            raise ConnectionError(
+                message=f"Connection error with {self.host}: {e}",
+                status_code=None
+            )
+        except httpx.HTTPError as e:
+            raise APIError(
+                message=f"Request error with {self.host}: {e}",
+                status_code=None
+            )
+
+        if response.status_code >= 400:
+            try:
+                error_json = response.json()
+            except (json.JSONDecodeError, ValueError):
+                raise HTTPError(
+                    message=f"HTTP {response.status_code}: {response.reason_phrase}",
+                    status_code=response.status_code
+                )
+            message = error_json.get('error') or error_json.get('detail') or f"HTTP {response.status_code}"
+            raise HTTPError(
+                message=message,
+                status_code=response.status_code,
+                response_data=error_json if isinstance(error_json, dict) else None
+            )
 
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as response:
-                response_data = response.read().decode('utf-8')
-                result = json.loads(response_data)
-                result['status_code'] = response.getcode()
-                return result
-
-        except urllib.error.HTTPError as e:
-            try:
-                error_body = e.read().decode('utf-8')
-                error_json = json.loads(error_body)
-                raise HTTPError(
-                    message=error_json.get('error', str(e)),
-                    status_code=e.code,
-                    response_data=error_json
-                )
-            except json.JSONDecodeError:
-                raise HTTPError(
-                    message=f"HTTP {e.code}: {e.reason}",
-                    status_code=e.code
-                )
-
-        except urllib.error.URLError as e:
-            raise ConnectionError(
-                message=f"Connection error with {self.ip}: {e}",
-                status_code=None
-            )
-
-        except json.JSONDecodeError as e:
+            result = response.json()
+        except (json.JSONDecodeError, ValueError) as e:
             raise ParseError(
                 message=f"Invalid JSON response: {e}",
-                status_code=None
+                status_code=response.status_code
             )
+        result['status_code'] = response.status_code
+        return result
 
     # ============ GET Methods ============
 

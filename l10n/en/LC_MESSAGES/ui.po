@@ -424,6 +424,18 @@ msgstr "NTC thermistor"
 msgid "NTC thermistors"
 msgstr "NTC thermistors"
 
+msgid "Access"
+msgstr "Access"
+
+msgid "No token protection"
+msgstr "No token protection"
+
+msgid "Token required"
+msgstr "Token required"
+
+msgid "Token verified"
+msgstr "Token verified"
+
 msgid "Offline"
 msgstr "Offline"
 

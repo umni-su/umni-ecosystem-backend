@@ -33,6 +33,7 @@ class MDNSDevice(BaseModel):
     unique_id: str = Field(..., description="Уникальный ID")
     name: str = Field(..., description="Имя устройства")
     ip: str = Field(..., description="IP адрес")
+    ips: List[str] = Field(default_factory=list, description="Все IPv4-адреса устройства")
     port: int = Field(..., description="Порт")
     service_type: str = Field(..., description="Тип сервиса")
     service_name: str = Field(..., description="Полное имя сервиса")
@@ -40,6 +41,11 @@ class MDNSDevice(BaseModel):
     properties: Dict[str, Any] = Field(default_factory=dict)
     first_seen: datetime = Field(default_factory=datetime.now)
     last_seen: datetime = Field(default_factory=datetime.now)
+    auth_state: Optional[str] = Field(None, description="ok | none | required | offline")
+
+    @property
+    def title(self) -> Optional[str]:
+        return self.properties.get('title') or None
 
     @property
     def protocol(self):

@@ -28,5 +28,7 @@ class DeviceScanModel(BaseModel):
     ip: Optional[str] = None
     port: Optional[int] = None
     extra: Optional[dict] = None
+    title: Optional[str] = None  # Пользовательское название (mDNS TXT title)
+    auth_state: Optional[str] = None  # ok | none | required | offline
 
     exists: Optional[bool] = False

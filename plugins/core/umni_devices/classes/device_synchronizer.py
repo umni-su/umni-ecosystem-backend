@@ -20,23 +20,51 @@ from classes.devices.device_registry import device_registry
 from classes.devices.device_sensor_type_enum import DeviceSensorTypeEnum
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
+from models.device_model import DeviceUpdateModel
 from models.device_model_relations import DeviceModelWithRelations
 from models.device_netif import DeviceNetifBase
 from models.sensor_model import SensorModelWithDevice, SensorUpdateModel, SensorCreateModel
-from plugins.core.umni_devices.classes.device_rest_commands import DeviceRestCommands, SettingCapability
+from plugins.core.umni_devices.classes.device_auth import (
+    get_token, make_client, umni_meta, update_umni_meta, AUTH_OK, AUTH_NONE, AUTH_REQUIRED
+)
+from plugins.core.umni_devices.classes.device_rest_commands import SettingCapability, HTTPError
 from plugins.core.umni_devices.models.mdns_models import MDNSDevice
 from repositories.device_repository import DeviceRepository
 from repositories.sensor_repository import SensorRepository
 
 
 class DeviceSynchronizer:
-    def __init__(self, mdns_info: MDNSDevice, device: DeviceModelWithRelations):
+    def __init__(self, mdns_info: MDNSDevice, device: DeviceModelWithRelations,
+                 allow_bearer_fallback: bool = False, device_type: str = 'umni_devices'):
         self.mdns_info = mdns_info
         self.device = device
-        self.api = DeviceRestCommands(
-            ip_address=mdns_info.ip,
-            protocol=mdns_info.protocol
+        self.device_type = device_type
+        self.api = make_client(
+            ip=mdns_info.ip,
+            token=get_token(device.meta),
+            protocol=mdns_info.protocol,
+            allow_bearer_fallback=allow_bearer_fallback,
         )
+
+    def _sync_title_from_mdns(self):
+        """Обновить title из mDNS TXT (доступен даже если устройство защищено токеном)."""
+        title = self.mdns_info.title
+        if not title or title == self.device.title:
+            return
+        DeviceRepository.update_device(
+            self.device.id,
+            DeviceUpdateModel(id=self.device.id, title=title)
+        )
+        self.device.title = title
+
+    def _set_auth_state(self, state: str):
+        auth_mode = self.api.last_auth_mode
+        current = umni_meta(self.device.meta)
+        if current.get('auth') == state and (auth_mode is None or current.get('auth_mode') == auth_mode):
+            return
+        meta = update_umni_meta(self.device.meta, auth=state, auth_mode=auth_mode)
+        DeviceRepository.update_device_meta(self.device.id, meta)
+        self.device.meta = meta
 
     def sync_device(self):
         res = self.save_systeminfo()
@@ -51,13 +79,21 @@ class DeviceSynchronizer:
             system_info = self.get_system_info()
             systeminfo_data = system_info.data
             if system_info.success is True:
+                # Имя устройства задаётся централизованно в umni-uni tool:
+                # systeminfo — основной источник, mDNS TXT — резерв.
+                title = systeminfo_data.title or self.mdns_info.title
+                fw_ver = systeminfo_data.fw_ver
+
                 device_registry.register_device(
                     plugin_id=self.device.plugin_id,
                     name=systeminfo_data.hostname,
                     external_id=systeminfo_data.hostname,
+                    device_type=self.device_type,
                     capabilities=systeminfo_data.capabilities,
                     free_heap=systeminfo_data.heap.free,
-                    total_heap=systeminfo_data.heap.total
+                    total_heap=systeminfo_data.heap.total,
+                    title=title,
+                    fw_ver=fw_ver,
                 )
                 if systeminfo_data.networks:
                     for net in systeminfo_data.networks:
@@ -71,10 +107,19 @@ class DeviceSynchronizer:
                             last_sync=datetime.now()
                         )
                         DeviceRepository.save_network_interface(ni)
+                self._set_auth_state(AUTH_OK if self.api.token else AUTH_NONE)
                 Logger.debug(
                     f'DeviceSynchronizer ({self.device.id}, {self.device.external_id}) finished register device',
                     LoggerType.PLUGINS)
                 return True
+            return False
+        except HTTPError as e:
+            if e.status_code == 401:
+                self._set_auth_state(AUTH_REQUIRED)
+                self._sync_title_from_mdns()
+            Logger.err(
+                f'DeviceSynchronizer ({self.device.id}, {self.device.external_id}) failed to register device: {e}',
+                LoggerType.PLUGINS)
             return False
         except Exception as e:
             Logger.err(

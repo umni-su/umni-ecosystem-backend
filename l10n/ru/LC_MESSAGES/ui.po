@@ -560,6 +560,18 @@ msgstr "NTC термисторы"
 msgid "Number"
 msgstr "Число"
 
+msgid "Access"
+msgstr "Доступ"
+
+msgid "No token protection"
+msgstr "Без токена защиты"
+
+msgid "Token required"
+msgstr "Нужен токен"
+
+msgid "Token verified"
+msgstr "Токен подтверждён"
+
 msgid "Offline"
 msgstr "Вне сети"
 

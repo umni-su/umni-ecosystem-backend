@@ -6,7 +6,7 @@ from zeroconf import ServiceBrowser, ServiceListener, Zeroconf
 
 from classes.logger.logger import logger
 from plugins.core.umni_devices.models.mdns_models import MDNSScanResult, MDNSDevice
-from plugins.core.umni_devices.classes.device_rest_commands import DeviceRestCommands
+from plugins.core.umni_devices.classes.device_auth import probe, AUTH_OFFLINE
 
 
 class MDNSScanner(ServiceListener):
@@ -59,7 +59,7 @@ class MDNSScanner(ServiceListener):
             if not device_data:
                 return
 
-            # Проверяем доступность устройства через REST API
+            # Защищённое токеном устройство тоже считаем доступным (auth_state=required)
             if self._check_device_online(device_data):
                 device_data.update_timestamp()
                 existing_device = self.scan_result.get_device(device_data.unique_id)
@@ -115,8 +115,20 @@ class MDNSScanner(ServiceListener):
     def _parse_service_info(self, info: Any, type_: str, name: str) -> Optional[MDNSDevice]:
         """Парсит информацию о сервисе в модель MDNSDevice"""
         try:
-            addresses = [socket.inet_ntoa(addr) for addr in info.addresses]
-            primary_ip = addresses[0] if addresses else "0.0.0.0"
+            addresses = []
+            for addr in info.addresses:
+                try:
+                    if len(addr) == 4:
+                        addresses.append(socket.inet_ntop(socket.AF_INET, addr))
+                    elif len(addr) == 16:
+                        addresses.append(socket.inet_ntop(socket.AF_INET6, addr))
+                except OSError:
+                    continue
+
+            # Для HTTP используем только IPv4; link-local уводим в конец
+            ipv4 = [a for a in addresses if ':' not in a]
+            ipv4.sort(key=lambda a: a.startswith('169.254.'))
+            primary_ip = ipv4[0] if ipv4 else "0.0.0.0"
 
             txt_records = {}
             for k, v in info.properties.items():
@@ -132,6 +144,7 @@ class MDNSScanner(ServiceListener):
                 unique_id=unique_id,
                 name=device_name,
                 ip=primary_ip,
+                ips=ipv4,
                 port=info.port,
                 service_type=type_,
                 properties=txt_records,
@@ -145,24 +158,21 @@ class MDNSScanner(ServiceListener):
             return None
 
     def _check_device_online(self, device: MDNSDevice) -> bool:
-        """Проверяет доступность устройства через REST API"""
-        try:
-            # Создаем клиент для REST API
-            client = DeviceRestCommands(
-                ip_address=device.ip,
-                timeout=3,
-                protocol='http'
-            )
-
-            # Пробуем получить системную информацию
-            result = client.get_system_info()
-
-            # Проверяем, что ответ успешный
-            return result.success
-
-        except Exception as e:
-            self.logger.debug(f"Device {device.name} ({device.ip}) is OFFLINE: {e}")
-            return False
+        """
+        Проверяет доступность устройства через REST API (без токена).
+        Ответ 401 означает, что устройство онлайн, но защищено токеном.
+        Пробуем все известные IPv4 (у eth+wifi устройств их несколько).
+        Результат пишется в device.auth_state, рабочий адрес — в device.ip.
+        """
+        for ip in (device.ips or [device.ip]):
+            state = probe(ip)
+            if state != AUTH_OFFLINE:
+                device.ip = ip
+                device.auth_state = state
+                return True
+        device.auth_state = AUTH_OFFLINE
+        self.logger.debug(f"Device {device.name} ({', '.join(device.ips or [device.ip])}) is OFFLINE")
+        return False
 
     # ========== Публичные методы ==========
 

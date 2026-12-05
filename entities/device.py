@@ -72,7 +72,7 @@ class DeviceBase:
     )
     fw_ver: str | None = Field(
         nullable=True,
-        max_length=10
+        max_length=32
     )
     last_sync: datetime | None = Field(
         index=True,

@@ -15,7 +15,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_serializer
 
 
 class DeviceModelMain(BaseModel):
@@ -41,6 +41,14 @@ class DeviceModel(DeviceModelMain):
     last_sync: datetime | None = None
     created: datetime | None = None
     updated: datetime | None = None
+
+    @field_serializer('meta')
+    def mask_secrets(self, meta: dict | None):
+        """Токены плагинов никогда не отдаём в API (внутри кода meta читается как обычно)."""
+        umni = (meta or {}).get('umni')
+        if isinstance(umni, dict) and umni.get('api_token'):
+            return {**meta, 'umni': {**umni, 'api_token': '********'}}
+        return meta
 
 
 class DeviceUpdateModel(BaseModel):

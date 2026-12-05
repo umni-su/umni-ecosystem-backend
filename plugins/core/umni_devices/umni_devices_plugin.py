@@ -8,14 +8,24 @@ from typing import Dict, Any, Optional, List
 from zeroconf import Zeroconf
 
 from classes.l10n.l10n import _
+from classes.devices.device_registry import device_registry
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from models.device_model_relations import DeviceModelWithRelations
+from models.device_netif import DeviceNetifBase
 from models.device_scan_model import DeviceScanModelNetwork, DeviceScanModel
+from models.log_model import LogEntityCode
+from models.enums.log_code import LogCode
 from models.plugin_model import PluginModel
 from models.sensor_model import SensorModelWithDevice
 from plugins.base_plugin import BasePlugin, BasePluginConfig
-from plugins.core.umni_devices.classes.device_rest_commands import DeviceRestCommands, Capability, PortOptionBase
+from plugins.core.umni_devices.classes.device_auth import (
+    get_token, make_client, encrypt_token, update_umni_meta,
+    AUTH_NONE, AUTH_OK, AUTH_OFFLINE, AUTH_REQUIRED, TOKEN_FIELD
+)
+from plugins.core.umni_devices.classes.device_rest_commands import (
+    DeviceRestCommands, Capability, PortOptionBase, HTTPError
+)
 from plugins.core.umni_devices.classes.device_synchronizer import DeviceSynchronizer
 from plugins.core.umni_devices.classes.mds_scanner import MDNSScanner
 from plugins.core.umni_devices.classes.syslog_listener import SyslogListener, SyslogMessage
@@ -23,13 +33,14 @@ from plugins.core.umni_devices.models.mdns_models import MDNSScanResult, MDNSDev
 from repositories.device_repository import DeviceRepository
 
 
-class UmniMdnsConfig(BasePluginConfig):
-    """Конфигурация плагина mDNS"""
+class UmniDevicesConfig(BasePluginConfig):
+    """Конфигурация плагина UMNI Devices"""
     service_type: str = "_umni_api._tcp.local."
     health_check_interval: int = 30  # Интервал проверки статуса (сек)
     offline_timeout: int = 300  # Через сколько секунд считать устройство оффлайн
     syslog_addr: str = "0.0.0.0"
     syslog_port: int = 514
+    allow_bearer_fallback: bool = False  # Повторять запрос с Bearer, если HMAC отклонён (токен уходит открытым текстом)
 
     def __init__(self, **data):
         super().__init__(**data)
@@ -38,13 +49,15 @@ class UmniMdnsConfig(BasePluginConfig):
         self.model_fields['offline_timeout'].description = _('Offline timeout (seconds)')
         self.model_fields['syslog_port'].description = _('Syslog port')
         self.model_fields['syslog_addr'].description = _('Syslog address')
+        self.model_fields['allow_bearer_fallback'].description = _(
+            'Allow Bearer fallback when HMAC is rejected (token is sent in plain text)')
 
 
 class UmniDevicesPlugin(BasePlugin):
-    """Плагин для мониторинга mDNS устройств UMNI"""
+    """Плагин для мониторинга устройств UMNI (mDNS, HMAC-авторизация)"""
 
-    config_class = UmniMdnsConfig
-    plugin_name = "umni_mdns"
+    config_class = UmniDevicesConfig
+    plugin_name = "umni_devices"
     syslog: SyslogListener
 
     def __init__(self, plugin_model: 'PluginModel'):
@@ -57,6 +70,8 @@ class UmniDevicesPlugin(BasePlugin):
         # Кэш для отслеживания последней синхронизации
         self._last_sync_cache: Dict[int, datetime] = {}
         self._sync_interval = 300  # 5 минут
+        # external_id -> (рабочий IP, время проверки)
+        self._ip_cache: Dict[str, tuple] = {}
 
         self.zeroconf = Zeroconf()
         self.scanner = MDNSScanner(self.config.service_type)
@@ -138,9 +153,14 @@ class UmniDevicesPlugin(BasePlugin):
             ):
                 continue
 
-            # Получаем системную информацию
-            controller = DeviceRestCommands(mdns_device.ip)
-            sys_info = controller.get_system_info()
+            # Получаем системную информацию (с токеном, если устройство уже привязано)
+            token = self._token_for(mdns_device.unique_id)
+            controller = self._client(mdns_device, token)
+            sys_info = None
+            try:
+                sys_info = controller.get_system_info()
+            except HTTPError:
+                sys_info = None
 
             # Формируем модель устройства
             device = DeviceScanModel(
@@ -150,6 +170,8 @@ class UmniDevicesPlugin(BasePlugin):
                 type=self.name,
                 ip=mdns_device.ip,
                 port=mdns_device.port,
+                title=mdns_device.title,
+                auth_state=self._auth_state_from(sys_info, token),
                 extra={
                     'service_name': mdns_device.service_name,
                     'server': mdns_device.server
@@ -157,8 +179,8 @@ class UmniDevicesPlugin(BasePlugin):
             )
 
             # Добавляем capabilities если есть
-            if sys_info.success and sys_info.data:
-                device.capabilities = [cap.value for cap in sys_info.data.capabilities]
+            if sys_info is not None and sys_info.success and sys_info.data:
+                device.capabilities = list(sys_info.data.capabilities)
 
                 # Добавляем сетевую информацию
                 device.networks = []
@@ -192,7 +214,7 @@ class UmniDevicesPlugin(BasePlugin):
         """Установка значения сенсора"""
         mdns_device = self.get_device(sensor.device.external_id)
         try:
-            controller = DeviceRestCommands(mdns_device.ip)
+            controller = self._client(mdns_device)
             # OUTPUTS
             if sensor.capability == Capability.OUTPUTS.value:
                 port_options = PortOptionBase.model_validate(sensor.options)
@@ -219,12 +241,190 @@ class UmniDevicesPlugin(BasePlugin):
     ) -> bool:
         mdns_device = self.get_device(external_id)
         if isinstance(mdns_device, MDNSDevice):
-            controller = DeviceRestCommands(mdns_device.ip)
+            controller = self._client(mdns_device)
             res = controller.beep(5, 100, 140)
             return res.success
         return False
 
     # ========== Внутренние методы ==========
+
+    def _candidate_ips(self, external_id: str, preferred: Optional[str] = None,
+                       device: Optional[DeviceModelWithRelations] = None,
+                       extra: Optional[List[str]] = None) -> List[str]:
+        """Все известные адреса устройства: из запроса, mDNS, registry и БД."""
+        ips: List[str] = []
+
+        def add(value: Optional[str]):
+            if value and value != '0.0.0.0' and ':' not in value and value not in ips:
+                ips.append(value)
+
+        add(preferred)
+        for value in (extra or []):
+            add(value)
+        mdns_device = self.get_device(external_id)
+        if mdns_device:
+            for value in (mdns_device.ips or [mdns_device.ip]):
+                add(value)
+        if device is None:
+            device = DeviceRepository.get_device_by_external_id(external_id)
+        if device:
+            for value in self.manager.registry.get_device_ips(device.id):
+                add(value)
+            # wifi_ap (адрес точки доступа устройства) пробуем последним
+            interfaces = sorted(
+                device.network_interfaces or [],
+                key=lambda ni: getattr(ni, 'name', '') == 'wifi_ap'
+            )
+            for ni in interfaces:
+                add(ni.ip)
+        return ips
+
+    def _token_for(self, external_id: str) -> Optional[str]:
+        """Токен привязанного устройства (расшифрованный) или None"""
+        device = DeviceRepository.get_device_by_external_id(external_id)
+        if device is None:
+            return None
+        return get_token(device.meta)
+
+    def _resolve_ip(self, external_id: str, preferred: Optional[str] = None,
+                    port: int = 80) -> Optional[str]:
+        """Рабочий адрес устройства с кэшем на минуту (у eth+wifi их несколько)."""
+        cached = self._ip_cache.get(external_id)
+        if cached and time.time() - cached[1] < 60:
+            return cached[0]
+
+        candidates = self._candidate_ips(external_id, preferred)
+        for ip in candidates:
+            if self._check_port(ip, port):
+                self._ip_cache[external_id] = (ip, time.time())
+                mdns_device = self.get_device(external_id)
+                if mdns_device and ip not in (mdns_device.ips or []):
+                    mdns_device.ips = (mdns_device.ips or []) + [ip]
+                return ip
+
+        return preferred or (candidates[0] if candidates else None)
+
+    def _client(self, mdns_device: MDNSDevice, token: Optional[str] = None) -> DeviceRestCommands:
+        ip = self._resolve_ip(mdns_device.unique_id, port=mdns_device.port) or mdns_device.ip
+        if token is None:
+            token = self._token_for(mdns_device.unique_id)
+        return make_client(
+            ip=ip,
+            token=token,
+            allow_bearer_fallback=self.config.allow_bearer_fallback,
+        )
+
+    @staticmethod
+    def _auth_state_from(sys_info, token: Optional[str]) -> str:
+        if sys_info is None or not sys_info.success:
+            return AUTH_REQUIRED
+        return AUTH_OK if token else AUTH_NONE
+
+    def bind_token(self, external_id: str, token: str, ip: Optional[str] = None,
+                   ips: Optional[List[str]] = None) -> Dict[str, Any]:
+        """
+        Привязать токен устройства: проверить HMAC-запросом systeminfo и сохранить зашифрованным.
+        Если устройства ещё нет в БД — зарегистрировать его.
+        Адрес пробуется по всем кандидатам: у eth+wifi устройств их несколько.
+        Возвращает {"state": ok|required|offline|mismatch, "created": bool, "device_id": int|None,
+        "tried": [...]}.
+        """
+        def result(state: str, created: bool = False, device_id: Optional[int] = None,
+                   tried: Optional[List[str]] = None) -> Dict[str, Any]:
+            return {"state": state, "created": created, "device_id": device_id, "tried": tried or []}
+
+        device = DeviceRepository.get_device_by_external_id(external_id)
+        mdns_device = self.get_device(external_id)
+        candidates = self._candidate_ips(external_id, ip, device, extra=ips)
+        if not candidates:
+            return result(AUTH_OFFLINE)
+
+        res = None
+        working_ip = None
+        for candidate in candidates:
+            client = make_client(ip=candidate, token=token, timeout=3,
+                                 allow_bearer_fallback=self.config.allow_bearer_fallback)
+            try:
+                response = client.get_system_info()
+            except HTTPError as e:
+                if e.status_code == 401:
+                    # Адрес достижим, но токен не подошёл — дальше пробовать смысла нет
+                    return result(AUTH_REQUIRED, tried=candidates)
+                continue
+            except Exception as e:
+                Logger.debug(f"Token check via {candidate} failed: {e}", LoggerType.PLUGINS)
+                continue
+            if response.success and response.data is not None:
+                res = response
+                working_ip = candidate
+                break
+
+        if res is None or working_ip is None:
+            Logger.err(
+                f"Token check failed for {external_id}: no reachable address in {candidates}",
+                LoggerType.PLUGINS)
+            return result(AUTH_OFFLINE, tried=candidates)
+
+        ip = working_ip
+        self._ip_cache[external_id] = (ip, time.time())
+        if mdns_device:
+            mdns_device.ip = ip
+            if ip not in (mdns_device.ips or []):
+                mdns_device.ips = (mdns_device.ips or []) + [ip]
+        # unknown-хосты не привязываем: external_id должен быть однозначным
+        if res.data.hostname != external_id:
+            Logger.warn(
+                f"Token bind rejected: device hostname '{res.data.hostname}' != '{external_id}'",
+                LoggerType.PLUGINS)
+            return result('mismatch')
+
+        created = False
+        if device is None:
+            device = device_registry.register_device(
+                plugin_id=self.db_id,
+                external_id=external_id,
+                name=external_id,
+                device_type=self.name,
+                capabilities=list(res.data.capabilities),
+                free_heap=res.data.heap.free,
+                total_heap=res.data.heap.total,
+                title=(mdns_device.title if mdns_device else None) or res.data.title,
+                fw_ver=res.data.fw_ver,
+            )
+            if device is None:
+                Logger.err(f"Token bind failed: cannot register device {external_id}", LoggerType.PLUGINS)
+                return result(AUTH_OFFLINE)
+            created = True
+            device_registry.ip_store.set_ip(device.id, ip)
+            for net in res.data.networks:
+                DeviceRepository.save_network_interface(DeviceNetifBase(
+                    device_id=device.id,
+                    name=net.name,
+                    mac=net.mac,
+                    ip=net.ip,
+                    mask=net.mask,
+                    gw=net.gw,
+                    last_sync=datetime.now()
+                ))
+        else:
+            device_registry.ip_store.set_ip(device.id, ip)
+
+        meta = update_umni_meta(
+            device.meta,
+            auth=AUTH_OK,
+            auth_mode=client.last_auth_mode,
+            **{TOKEN_FIELD: encrypt_token(token)}
+        )
+        DeviceRepository.update_device_meta(device.id, meta)
+
+        Logger.info(
+            f"UMNI device {external_id} token {'registered' if created else 'updated'} "
+            f"(auth_mode={client.last_auth_mode})",
+            LoggerType.PLUGINS,
+            with_db=True,
+            entity_code=LogEntityCode(id=device.id, code=LogCode.DEVICE_REGISTERED) if created else None
+        )
+        return result(AUTH_OK, created=created, device_id=device.id)
 
     def _sync_devices_from_db(self):
         """Синхронизирует устройства из БД с mDNS сканером"""
@@ -245,10 +445,12 @@ class UmniDevicesPlugin(BasePlugin):
                 )
 
                 if not existing:
+                    ips = self._candidate_ips(device.external_id, device=device)
                     mdns_device = MDNSDevice(
                         unique_id=device.external_id,
                         name=device.name,
-                        ip=self.manager.registry.get_device_ip(device.id) or "0.0.0.0",
+                        ip=ips[0] if ips else "0.0.0.0",
+                        ips=ips,
                         port=80,  # default port
                         service_type=self.config.service_type,
                         properties={},
@@ -368,14 +570,18 @@ class UmniDevicesPlugin(BasePlugin):
                     LoggerType.PLUGINS)
             return
 
-        if not self._check_port(
-                ip=mdns_device.ip,
-                port=mdns_device.port
-        ):
+        port = mdns_device.port or 80
+        ip = self._resolve_ip(device.external_id, port=port) or mdns_device.ip
+        if not self._check_port(ip=ip, port=port):
+            # адрес мог устареть: сбрасываем кэш и пробуем остальные интерфейсы
+            self._ip_cache.pop(device.external_id, None)
+            ip = self._resolve_ip(device.external_id, port=port) or ip
+        if not self._check_port(ip=ip, port=port):
             if device.online:
                 self.manager.registry.set_offline(device.external_id)
                 Logger.err(f'[ID{device.id}, {device.external_id}] Failed to check (telnet error)', LoggerType.PLUGINS)
             return
+        mdns_device.ip = ip
 
         Logger.debug(f'[ID{device.id}, {device.external_id}] Successfully checked by telnet', LoggerType.PLUGINS)
         # TODO event_bus.publish(EventType.DEVICE_PING_OK, device=device)
@@ -384,7 +590,9 @@ class UmniDevicesPlugin(BasePlugin):
 
         saver = DeviceSynchronizer(
             mdns_info=mdns_device,
-            device=device
+            device=device,
+            allow_bearer_fallback=self.config.allow_bearer_fallback,
+            device_type=self.name,
         )
 
         saver.sync_device()

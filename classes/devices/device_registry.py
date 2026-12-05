@@ -134,7 +134,7 @@ class DeviceIPStore:
 
 
 class DeviceRegistry:
-    def __init__(self, ip_ttl_seconds: int = 5):  # 5 минут TTL
+    def __init__(self, ip_ttl_seconds: int = 300):  # 5 минут TTL
         self.ip_store = DeviceIPStore(ttl_seconds=ip_ttl_seconds)
 
         self._scanned_devices: Dict[int, List[DeviceScanModel]] = {}  # plugin_id -> list
