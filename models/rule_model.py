@@ -96,12 +96,10 @@ class RuleNodeConditionItem(BaseModel):
 class NodeTriggerOptions(BaseModel):
     ids: Optional[List[int]] = None
     items: list[UiListItem] | None = None
-    model_config = ConfigDict(extra="forbid")
 
 
 class NodeConditionOptions(BaseModel):
     conditions: Optional[List[RuleNodeConditionItem]] | None = None
-    model_config = ConfigDict(extra="forbid")
 
 
 class NodeActionWebhookOptions(BaseModel):
