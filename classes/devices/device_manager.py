@@ -199,6 +199,35 @@ class DeviceManager:
             return False
         return self._set_sensor_bool(sensor_id, not self._value_as_bool(sensor.value))
 
+    def set_sensor_value(self, sensor_id: int, value: Any) -> bool:
+        """Установить значение сенсора по его id (с приведением типа)."""
+        sensor = self.get_sensor(sensor_id)
+        if not isinstance(sensor, SensorModelWithDevice) or not sensor.device:
+            return False
+        plugin, _ = self._get_plugin_for_device(sensor.device_id)
+        return plugin.set_sensor_value(
+            sensor=sensor,
+            value=self._normalize_sensor_value(sensor, value),
+        )
+
+    @classmethod
+    def _normalize_sensor_value(cls, sensor: SensorModelWithDevice, value: Any) -> Any:
+        stype = sensor.type_enum
+        ui_component = stype.ui_component if stype else None
+        if ui_component in ('switch', 'light'):
+            if isinstance(value, str):
+                return cls._value_as_bool(value)
+            return bool(value)
+        if ui_component in ('setpoint', 'number', 'float', 'brightness'):
+            if isinstance(value, str):
+                try:
+                    number = float(value)
+                    return int(number) if number.is_integer() else number
+                except ValueError:
+                    return value
+            return value
+        return value
+
     @staticmethod
     def _value_as_bool(value: Any) -> bool:
         """Интерпретация хранимого значения сенсора как bool (для toggle)."""

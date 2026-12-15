@@ -135,10 +135,10 @@ async def set_sensor_value(
     try:
         sensor = SensorRepository.get_sensor(sensor_id)
         if isinstance(sensor, SensorModelWithDevice):
-            success = device_manager.set_value(
-                device_name=sensor.device.external_id,
-                sensor_identifier=sensor.identifier,
-                value=payload.value)
+            success = device_manager.set_sensor_value(
+                sensor_id=sensor_id,
+                value=payload.value,
+            )
             return SuccessResponse(success=success)
     except Exception as e:
         raise HTTPException(400, str(e))
