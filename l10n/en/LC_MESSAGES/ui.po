@@ -1139,3 +1139,18 @@ msgstr "Alarm triggered"
 
 msgid "Variables"
 msgstr "Variables"
+
+msgid "Supported variables"
+msgstr "Supported variables"
+
+msgid "General"
+msgstr "General"
+
+msgid "Sensor / device"
+msgstr "Sensor / device"
+
+msgid "Camera / event"
+msgstr "Camera / event"
+
+msgid "Variables depend on the trigger: sensor and device variables are available for sensor triggers; camera and event variables for motion and camera actions."
+msgstr "Variables depend on the trigger: sensor and device variables are available for sensor triggers; camera and event variables for motion and camera actions."

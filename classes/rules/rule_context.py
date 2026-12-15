@@ -90,6 +90,9 @@ class RuleContext(BaseModel):
             'rule.name': self.rule_name,
             'rule.id': self.rule_id,
             'execution.id': self.execution_id,
+            'trigger.key': self.trigger_key,
+            'trigger.entity_id': self.trigger_entity_id,
+            'trigger.entity_type': self.trigger_entity_type,
         }
 
         def _replace(match: re.Match) -> str:
