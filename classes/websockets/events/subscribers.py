@@ -17,8 +17,10 @@ from classes.events.event_bus import event_handler, event_bus
 from classes.events.event_types import EventType
 from classes.websockets.messages.ws_message_device_onoff import WebsocketMessageDeviceOnline, \
     WebsocketMessageDeviceOffline
+from classes.websockets.messages.ws_message_alarm_state import WebsocketMessageAlarmState
 from classes.websockets.messages.ws_message_rule_executed import WebsocketMessageRuleExecuted
 from classes.websockets.websockets import WebSockets
+from models.alarm_model import AlarmStateModel
 from models.device_model import DeviceModel
 from models.rule_model import NodeVisualize, EdgeCreate
 
@@ -49,7 +51,20 @@ def on_device_offline(device: DeviceModel):
     )
 
 
+def on_alarm_state(state: AlarmStateModel):
+    WebSockets.send_broadcast(
+        WebsocketMessageAlarmState(
+            state=state,
+            message='Alarm state changed',
+        )
+    )
+
+
 def register_non_auto_subscribers():
     event_bus.subscribe(EventType.DEVICE_ONLINE, on_device_online)
     event_bus.subscribe(EventType.DEVICE_OFFLINE, on_device_offline)
     event_bus.subscribe(EventType.RULE_EXECUTED, on_rule_executed)
+    event_bus.subscribe(EventType.ALARM_ARMED, on_alarm_state)
+    event_bus.subscribe(EventType.ALARM_DISARMED, on_alarm_state)
+    event_bus.subscribe(EventType.ALARM_TRIGGERED, on_alarm_state)
+    event_bus.subscribe(EventType.ALARM_RESET, on_alarm_state)

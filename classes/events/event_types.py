@@ -25,3 +25,7 @@ class EventType(StrEnum):
     RULE_EXECUTED = "rule.executed"
     MOTION_START = "motion.start"
     MOTION_END = "motion.end"
+    ALARM_ARMED = "alarm.armed"
+    ALARM_DISARMED = "alarm.disarmed"
+    ALARM_TRIGGERED = "alarm.triggered"
+    ALARM_RESET = "alarm.reset"

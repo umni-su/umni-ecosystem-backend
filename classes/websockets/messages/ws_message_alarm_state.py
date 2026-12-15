@@ -1,4 +1,4 @@
-# Copyright (C) 2025 Mikhail Sazanov
+# Copyright (C) 2026 Mikhail Sazanov
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU Affero General Public License as published
@@ -13,13 +13,11 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-from classes.logger.logger import Logger
-from classes.logger.logger_types import LoggerType
-from classes.rules.rule_base_executor import RuleBaseExecutor
+from classes.websockets.messages.ws_message_base import WebsocketMessageBase
+from classes.websockets.ws_message_topic import WebsocketMessageTopicEnum
+from models.alarm_model import AlarmStateModel
 
 
-class ActionAlarmOffExecutor(RuleBaseExecutor):
-    def execute(self):
-        Logger.info(f"Alarm off", LoggerType.RULES)
-        # Реализация включения сигнализации
-        # Например: self._alarm_system.turn_on()
+class WebsocketMessageAlarmState(WebsocketMessageBase):
+    topic: WebsocketMessageTopicEnum | None = WebsocketMessageTopicEnum.ALARM_STATE
+    state: AlarmStateModel | None = None

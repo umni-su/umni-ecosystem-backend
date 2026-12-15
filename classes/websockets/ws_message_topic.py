@@ -23,3 +23,4 @@ class WebsocketMessageTopicEnum(StrEnum):
     DETECTION_END = 'detection.end'
     STORAGE_SIZE = 'storage.size'
     RULE_EXECUTED = 'rule.executed'
+    ALARM_STATE = 'alarm.state'

@@ -33,6 +33,7 @@ MigrationManager.run_migrations()
 from classes.app.lifespan_manager import lifespan_manager
 from config.settings import settings
 from routes.access import access
+from routes.alarm import alarm
 from routes.cameras import cameras
 from routes.events import events
 from routes.locations import locations
@@ -80,6 +81,7 @@ async def health_check():
 #     allow_headers=["*"],
 # )
 app.include_router(access)
+app.include_router(alarm)
 app.include_router(auth)
 app.include_router(cameras)
 app.include_router(conf)

@@ -13,6 +13,7 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from entities.alarm_state import AlarmStateEntity
 from entities.storage import StorageEntity
 from entities.user import UserEntity
 from entities.configuration import ConfigurationEntity
