@@ -1025,3 +1025,120 @@ msgstr "Shown {shown} of {total}"
 
 msgid "No results"
 msgstr "No results"
+
+msgid "Webhook URL"
+msgstr "Webhook URL"
+
+msgid "Method"
+msgstr "Method"
+
+msgid "Universal payload"
+msgstr "Universal payload"
+
+msgid "Custom template"
+msgstr "Custom template"
+
+msgid "Payload"
+msgstr "Payload"
+
+msgid "Body template"
+msgstr "Body template"
+
+msgid "HMAC secret (optional)"
+msgstr "HMAC secret (optional)"
+
+msgid "Timeout, s"
+msgstr "Timeout, s"
+
+msgid "Retries"
+msgstr "Retries"
+
+msgid "Variables like {{ rule.name }}, {{ trigger.value }}, {{ event.url }}"
+msgstr "Variables like {{ rule.name }}, {{ trigger.value }}, {{ event.url }}"
+
+msgid "Set value"
+msgstr "Set value"
+
+msgid "Toggle"
+msgstr "Toggle"
+
+msgid "Turn on"
+msgstr "Turn on"
+
+msgid "Turn off"
+msgstr "Turn off"
+
+msgid "Sensor"
+msgstr "Sensor"
+
+msgid "Operation"
+msgstr "Operation"
+
+msgid "Value"
+msgstr "Value"
+
+msgid "Add sensor action"
+msgstr "Add sensor action"
+
+msgid "Screenshot"
+msgstr "Screenshot"
+
+msgid "Record clip"
+msgstr "Record clip"
+
+msgid "Duration, s"
+msgstr "Duration, s"
+
+msgid "Add camera action"
+msgstr "Add camera action"
+
+msgid "Event attachments"
+msgstr "Event attachments"
+
+msgid "Auto: screenshot + links"
+msgstr "Auto: screenshot + links"
+
+msgid "Links only"
+msgstr "Links only"
+
+msgid "Attach files"
+msgstr "Attach files"
+
+msgid "Without media"
+msgstr "Without media"
+
+msgid "{n} operations"
+msgstr "{n} operations"
+
+msgid "{n} cameras"
+msgstr "{n} cameras"
+
+msgid "Changes the system alarm state"
+msgstr "Changes the system alarm state"
+
+msgid "Arm alarm"
+msgstr "Arm alarm"
+
+msgid "Disarm alarm"
+msgstr "Disarm alarm"
+
+msgid "Trigger alarm"
+msgstr "Trigger alarm"
+
+msgid "Reset alarm"
+msgstr "Reset alarm"
+
+msgid "Rule tested"
+msgstr "Rule tested"
+
+msgid "Rule test has errors"
+msgstr "Rule test has errors"
+
+msgid "Test rule"
+msgstr "Test rule"
+
+msgid "Alarm triggered"
+msgstr "Alarm triggered"
+
+msgid "Variables like {{ rule.name }}, {{ sensor.value }}, {{ event.url }}"
+msgstr "Variables like {{ rule.name }}, {{ sensor.value }}, {{ event.url }}"
