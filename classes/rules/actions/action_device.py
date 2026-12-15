@@ -13,7 +13,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-from classes.devices.device_manager import device_manager
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from classes.rules.rule_base_executor import RuleBaseExecutor
@@ -24,6 +23,7 @@ class ActionDeviceExecutor(RuleBaseExecutor):
     action_key = 'action.device'
 
     def execute(self):
+        from classes.devices.device_manager import device_manager
         try:
             action = NodeActionDeviceOptions.model_validate(self.action_data())
         except Exception as e:

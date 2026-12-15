@@ -15,13 +15,13 @@
 
 from classes.rules.rule_base_executor import RuleBaseExecutor
 from models.rule_model import NodeActionCameraOptions
-from services.cameras.classes.camera_rule_actions import CameraRuleActions
 
 
 class ActionCameraExecutor(RuleBaseExecutor):
     action_key = 'action.camera'
 
     def execute(self):
+        from services.cameras.classes.camera_rule_actions import CameraRuleActions
         try:
             action = NodeActionCameraOptions.model_validate(self.action_data())
         except Exception as e:
