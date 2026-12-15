@@ -25,6 +25,7 @@ from config.dependencies import get_ecosystem
 from models.device_model import DeviceUpdateModel
 from models.device_model_relations import DeviceModelWithRelations
 from repositories.device_repository import DeviceRepository
+from repositories.location_repository import LocationRepository
 from responses.success import SuccessResponse
 from responses.user import UserResponseOut
 
@@ -92,9 +93,16 @@ def update_device(
         user: Annotated[UserResponseOut, Depends(Auth.get_current_active_user)],
 ):
     try:
+        if 'location_id' in model.model_fields_set and model.location_id is not None:
+            if LocationRepository.get_location(model.location_id) is None:
+                raise HTTPException(404, "Location not found")
         device: DeviceModelWithRelations = DeviceRepository.update_device(device_id, model)
+        if device is None:
+            raise HTTPException(404, "Device not found")
         return device
 
+    except HTTPException:
+        raise
     except Exception as e:
         Logger.err(str(e), LoggerType.APP)
 

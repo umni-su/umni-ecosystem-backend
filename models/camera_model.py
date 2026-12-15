@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, computed_field
 from entities.enums.camera_protocol_enum import CameraProtocolEnum
 from entities.enums.camera_record_type_enum import CameraRecordTypeEnum
 from models.camera_area_model import CameraAreaBaseModel
+from models.location_model import LocationModel
 from models.storage_model import StorageModel
 
 
@@ -36,6 +37,7 @@ class CameraBaseModel(CameraGetModel):
     record_mode: CameraRecordTypeEnum | None = None
     delete_after: int | None = None
     cover: str | None = None
+    location_id: int | None = None
     protocol: CameraProtocolEnum
     ip: str | None = None
     port: int | None = None
@@ -52,6 +54,6 @@ class CameraBaseModel(CameraGetModel):
 
 
 class CameraModelWithRelations(CameraBaseModel):
-    # location:
+    location: LocationModel | None = None
     storage: StorageModel | None = None
     areas: list[CameraAreaBaseModel] | None = None

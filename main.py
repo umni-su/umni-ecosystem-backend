@@ -35,6 +35,7 @@ from config.settings import settings
 from routes.access import access
 from routes.cameras import cameras
 from routes.events import events
+from routes.locations import locations
 from routes.logs import logs
 from routes.permissions import permissions
 from routes.plugins import plugins
@@ -86,6 +87,7 @@ app.include_router(devices)
 app.include_router(events)
 app.include_router(initialize)
 app.include_router(install)
+app.include_router(locations)
 app.include_router(logs)
 app.include_router(notifications)
 app.include_router(rules)

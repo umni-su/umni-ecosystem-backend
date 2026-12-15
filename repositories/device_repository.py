@@ -26,6 +26,7 @@ from classes.storages.upload_validator import UploadValidator
 from database.session import write_session, read_session
 from entities.device import DeviceEntity
 from entities.device_network_interfaces import DeviceNetworkInterface
+from entities.location import LocationEntity
 from entities.sensor_entity import SensorEntity
 from models.device_model import DeviceUpdateModel, DeviceModel
 from models.device_model_relations import DeviceModelWithRelations
@@ -182,9 +183,18 @@ class DeviceRepository(BaseRepository):
         with write_session() as sess:
             try:
                 device = sess.get(DeviceEntity, device_id)
-                device.title = model.title
+                if device is None:
+                    return None
+                fields = model.model_fields_set
+                if 'title' in fields:
+                    device.title = model.title
+                if 'location_id' in fields:
+                    device.location = (
+                        sess.get(LocationEntity, model.location_id)
+                        if model.location_id is not None else None
+                    )
                 sess.add(device)
-                ### sess.commit()
+                sess.flush()
 
                 return DeviceModelWithRelations.model_validate(
                     device.to_dict(

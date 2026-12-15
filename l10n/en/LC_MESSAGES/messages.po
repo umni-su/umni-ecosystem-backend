@@ -604,3 +604,6 @@ msgstr ""
 msgid "Deleting locations"
 msgstr ""
 
+#: routes/locations.py
+msgid "Allow to delete locations"
+msgstr ""

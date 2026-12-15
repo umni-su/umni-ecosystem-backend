@@ -22,6 +22,7 @@ from entities.mixins.created_updated import TimeStampMixin
 from entities.mixins.id_column import IdColumnMixin
 
 from entities.device_network_interfaces import DeviceNetworkInterface
+from entities.location import LocationEntity
 from entities.plugin_entity import PluginEntity
 from entities.sensor_entity import SensorEntity
 
@@ -52,6 +53,12 @@ class DeviceBase:
     external_id: str | None = Field(
         index=True,
         unique=True
+    )
+    location_id: int | None = Field(
+        index=True,
+        nullable=True,
+        default=None,
+        foreign_key="locations.id"
     )
     online: bool = Field(
         index=True,
@@ -112,6 +119,9 @@ class DeviceEntity(
         passive_deletes=True,
     )
     plugin: PluginEntity = Relationship()
+    location: LocationEntity | None = Relationship(
+        back_populates="devices"
+    )
 
     def __repr__(self):
         return f"<Device {self.name}>"

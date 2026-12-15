@@ -550,3 +550,6 @@ msgstr "Разрешить обновление расположений"
 msgid "Deleting locations"
 msgstr "Удаление расположений"
 
+#: routes/locations.py
+msgid "Allow to delete locations"
+msgstr "Разрешить удаление расположений"

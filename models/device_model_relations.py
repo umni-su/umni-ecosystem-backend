@@ -17,6 +17,7 @@ from typing import Optional
 from pydantic import ConfigDict
 from models.device_model import DeviceModel
 from models.device_netif import DeviceNetif
+from models.location_model import LocationModel
 from models.plugin_model import PluginModelDevice
 from models.sensor_model import SensorModel
 
@@ -34,6 +35,7 @@ class DeviceModelWithPlugin(DeviceModel):
 
 
 class DeviceModelWithRelations(DeviceModelWithSensors, DeviceModelWithNetif, DeviceModelWithPlugin):
+    location: Optional[LocationModel] = None
     model_config = ConfigDict(
         from_attributes=True
     )

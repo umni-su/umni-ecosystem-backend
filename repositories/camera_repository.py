@@ -124,6 +124,7 @@ class CameraRepository(BaseRepository):
             camera.record_mode = None if model.record_mode is None else model.record_mode.value
             camera.record_duration = model.record_duration
             camera.delete_after = model.delete_after
+            camera.location_id = model.location_id
             if model.protocol is not CameraProtocolEnum.USB:
                 camera.ip = model.ip
                 camera.port = model.port

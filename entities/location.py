@@ -21,11 +21,20 @@ from sqlmodel import Field, Relationship
 
 if TYPE_CHECKING:
     from entities.camera import CameraEntity
+    from entities.device import DeviceEntity
 
 
 class LocationEntityBase:
     name: str = Field(
         nullable=False
+    )
+    description: str | None = Field(
+        nullable=True,
+        default=None
+    )
+    photo: str | None = Field(
+        nullable=True,
+        default=None
     )
     long: float | None = Field(
         nullable=True,
@@ -45,5 +54,8 @@ class LocationEntity(
     __tablename__ = 'locations'
 
     cameras: list["CameraEntity"] = Relationship(
+        back_populates="location"
+    )
+    devices: list["DeviceEntity"] = Relationship(
         back_populates="location"
     )

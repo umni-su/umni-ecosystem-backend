@@ -945,3 +945,69 @@ msgstr "On"
 msgid "Off"
 msgstr "Off"
 
+msgid "Locations"
+msgstr "Locations"
+
+msgid "Location"
+msgstr "Location"
+
+msgid "No locations yet"
+msgstr "No locations yet"
+
+msgid "Add location"
+msgstr "Add location"
+
+msgid "Edit location"
+msgstr "Edit location"
+
+msgid "Delete location"
+msgstr "Delete location"
+
+msgid "No location"
+msgstr "No location"
+
+msgid "Assign"
+msgstr "Assign"
+
+msgid "No coordinates"
+msgstr "No coordinates"
+
+msgid "Change location"
+msgstr "Change location"
+
+msgid "Remove location"
+msgstr "Remove location"
+
+msgid "Devices and cameras linked to this location will be unassigned"
+msgstr "Devices and cameras linked to this location will be unassigned"
+
+msgid "Location on map"
+msgstr "Location on map"
+
+msgid "Latitude"
+msgstr "Latitude"
+
+msgid "Longitude"
+msgstr "Longitude"
+
+msgid "Upload photo"
+msgstr "Upload photo"
+
+msgid "Photo uploaded"
+msgstr "Photo uploaded"
+
+msgid "Photo"
+msgstr "Photo"
+
+msgid "Detect my location"
+msgstr "Detect my location"
+
+msgid "Could not determine location"
+msgstr "Could not determine location"
+
+msgid "Zoom in"
+msgstr "Zoom in"
+
+msgid "Zoom out"
+msgstr "Zoom out"
+

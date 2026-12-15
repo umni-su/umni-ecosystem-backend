@@ -1150,3 +1150,69 @@ msgstr "Вкл"
 msgid "Off"
 msgstr "Выкл"
 
+msgid "Locations"
+msgstr "Расположения"
+
+msgid "Location"
+msgstr "Расположение"
+
+msgid "No locations yet"
+msgstr "Расположений пока нет"
+
+msgid "Add location"
+msgstr "Добавить расположение"
+
+msgid "Edit location"
+msgstr "Редактировать расположение"
+
+msgid "Delete location"
+msgstr "Удалить расположение"
+
+msgid "No location"
+msgstr "Без расположения"
+
+msgid "Assign"
+msgstr "Назначить"
+
+msgid "No coordinates"
+msgstr "Координаты не указаны"
+
+msgid "Change location"
+msgstr "Изменить расположение"
+
+msgid "Remove location"
+msgstr "Снять расположение"
+
+msgid "Devices and cameras linked to this location will be unassigned"
+msgstr "Устройства и камеры, привязанные к этому расположению, будут отвязаны"
+
+msgid "Location on map"
+msgstr "Расположение на карте"
+
+msgid "Latitude"
+msgstr "Широта"
+
+msgid "Longitude"
+msgstr "Долгота"
+
+msgid "Upload photo"
+msgstr "Загрузить фото"
+
+msgid "Photo uploaded"
+msgstr "Фото загружено"
+
+msgid "Photo"
+msgstr "Фотография"
+
+msgid "Detect my location"
+msgstr "Определить моё местоположение"
+
+msgid "Could not determine location"
+msgstr "Не удалось определить местоположение"
+
+msgid "Zoom in"
+msgstr "Приблизить"
+
+msgid "Zoom out"
+msgstr "Отдалить"
+

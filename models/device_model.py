@@ -54,3 +54,4 @@ class DeviceModel(DeviceModelMain):
 class DeviceUpdateModel(BaseModel):
     id: int | None = None
     title: str | None = None
+    location_id: int | None = None

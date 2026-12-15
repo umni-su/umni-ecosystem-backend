@@ -34,6 +34,7 @@ from models.pagination_model import PaginatedResponse, EventsPageParams, Timelin
 from repositories.area_repository import CameraAreaRepository
 from repositories.camera_events_repository import CameraEventsRepository
 from repositories.camera_repository import CameraRepository
+from repositories.location_repository import LocationRepository
 from responses.success import SuccessResponse
 from responses.user import UserResponseOut
 from starlette.exceptions import HTTPException
@@ -87,6 +88,8 @@ def add_camera(
         model: CameraBaseModel,
         user: Annotated[UserResponseOut, Depends(check_permission("cameras:create"))]
 ):
+    if model.location_id is not None and LocationRepository.get_location(model.location_id) is None:
+        raise HTTPException(404, "Location not found")
     camera = CameraRepository.add_camera(model)
     return camera
 
@@ -105,6 +108,8 @@ def update_camera(
         model: CameraBaseModel,
         user: Annotated[UserResponseOut, Depends(check_permission("cameras:update"))]
 ):
+    if model.location_id is not None and LocationRepository.get_location(model.location_id) is None:
+        raise HTTPException(404, "Location not found")
     camera = CameraRepository.update_camera(model)
     return camera
 
