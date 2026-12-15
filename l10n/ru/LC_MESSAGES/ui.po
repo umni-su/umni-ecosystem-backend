@@ -1255,9 +1255,6 @@ msgstr "Таймаут, с"
 msgid "Retries"
 msgstr "Повторы"
 
-msgid "Variables like {{ rule.name }}, {{ trigger.value }}, {{ event.url }}"
-msgstr "Переменные: {{ rule.name }}, {{ trigger.value }}, {{ event.url }}"
-
 msgid "Set value"
 msgstr "Установить значение"
 
@@ -1339,5 +1336,5 @@ msgstr "Проверить правило"
 msgid "Alarm triggered"
 msgstr "Тревога сработала"
 
-msgid "Variables like {{ rule.name }}, {{ sensor.value }}, {{ event.url }}"
-msgstr "Переменные: {{ rule.name }}, {{ sensor.value }}, {{ event.url }}"
+msgid "Variables"
+msgstr "Переменные"

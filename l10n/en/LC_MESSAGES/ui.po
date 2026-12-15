@@ -1053,9 +1053,6 @@ msgstr "Timeout, s"
 msgid "Retries"
 msgstr "Retries"
 
-msgid "Variables like {{ rule.name }}, {{ trigger.value }}, {{ event.url }}"
-msgstr "Variables like {{ rule.name }}, {{ trigger.value }}, {{ event.url }}"
-
 msgid "Set value"
 msgstr "Set value"
 
@@ -1140,5 +1137,5 @@ msgstr "Test rule"
 msgid "Alarm triggered"
 msgstr "Alarm triggered"
 
-msgid "Variables like {{ rule.name }}, {{ sensor.value }}, {{ event.url }}"
-msgstr "Variables like {{ rule.name }}, {{ sensor.value }}, {{ event.url }}"
+msgid "Variables"
+msgstr "Variables"
