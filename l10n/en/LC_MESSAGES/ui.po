@@ -923,3 +923,25 @@ msgstr "Password confirmation must be a string"
 
 msgid "validation.field.account.passwordConfirm.equal_to"
 msgstr "Passwords do not match"
+
+msgid "Latest"
+msgstr "Latest"
+
+msgid "No data for period"
+msgstr "No data for period"
+
+msgid "Minimum"
+msgstr "Minimum"
+
+msgid "Maximum"
+msgstr "Maximum"
+
+msgid "Changes"
+msgstr "Changes"
+
+msgid "On"
+msgstr "On"
+
+msgid "Off"
+msgstr "Off"
+

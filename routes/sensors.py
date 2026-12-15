@@ -24,6 +24,8 @@ from classes.devices.device_manager import device_manager
 from classes.devices.device_sensor_type_enum import DeviceSensorTypeEnum
 
 from classes.l10n.l10n import _
+from classes.logger.logger import Logger
+from classes.logger.logger_types import LoggerType
 from classes.storages.device_storage import device_storage
 from models.pagination_model import PageParams
 from models.sensor_history_model import SearchHistoryModel, SensorHistoryModel
@@ -88,16 +90,18 @@ def get_sensors_history(
         body: Annotated[SearchHistoryModel, Body()],
         user: Annotated[UserResponseOut, Depends(Auth.get_current_active_user)],
 ):
-    try:
-        sensor: SensorModelWithHistory = SensorRepository.get_sensor(sensor_id)
-        history: list[SensorHistoryModel] = SensorHistoryRepository.get_sensor_history(
-            sensor_id,
-            body
+    sensor = SensorRepository.get_sensor(sensor_id)
+    if sensor is None:
+        raise HTTPException(
+            status_code=404,
+            detail=_('Sensors not found')
         )
-        series = SensorHistoryChart(sensor)
-        series.set_series(history)
-        return series.series
+    try:
+        return SensorHistoryChart(sensor).build(body)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
+        Logger.err(str(e), LoggerType.APP)
         raise HTTPException(
             status_code=400,
             detail=_('Error getting sensors history')

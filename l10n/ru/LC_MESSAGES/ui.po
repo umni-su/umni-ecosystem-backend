@@ -1128,3 +1128,25 @@ msgstr "Подтверждение пароля должно быть строк
 
 msgid "validation.field.account.passwordConfirm.equal_to"
 msgstr "Пароли не совпадают"
+
+msgid "Latest"
+msgstr "Последние"
+
+msgid "No data for period"
+msgstr "Нет данных за период"
+
+msgid "Minimum"
+msgstr "Минимум"
+
+msgid "Maximum"
+msgstr "Максимум"
+
+msgid "Changes"
+msgstr "Изменений"
+
+msgid "On"
+msgstr "Вкл"
+
+msgid "Off"
+msgstr "Выкл"
+

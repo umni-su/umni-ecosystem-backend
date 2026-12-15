@@ -82,21 +82,26 @@ class SensorRepository(BaseRepository):
             try:
                 sensor = sess.get(SensorEntity, sensor_id)
                 if isinstance(sensor, SensorEntity):
-                    sensor.value = value
+                    # bool из JSON/Pydantic приводим к 1/0, иначе одно и то же
+                    # состояние приходит как True и 1 и даёт лишние точки истории.
+                    if isinstance(value, bool):
+                        value = int(value)
+                    text = None if value is None else str(value)
+                    sensor.value = text
                     sess.add(sensor)
 
                     last_record = SensorHistoryRepository.get_last_record(sensor.id)
-                    if last_record is None or last_record.value != str(
-                            value):  # Todo map_type last_record.value in model by type
+                    changed = last_record is None or last_record.value != text
+                    if changed:
                         history = SensorHistory()
                         history.sensor_id = sensor_id
-                        history.value = value
+                        history.value = text
                         sess.add(history)
 
                     sess.commit()
 
                     sensor_model = cls._return_sensor_with_relations(sensor)
-                    if sensor_model is not None:
+                    if changed and sensor_model is not None:
                         event_bus.publish(
                             event_type=EventType.SENSOR_CHANGE_STATE,
                             sensor=sensor_model
@@ -114,7 +119,7 @@ class SensorRepository(BaseRepository):
                     model.model_dump()
                 )
                 sess.add(sensor)
-                ### sess.commit()
+                sess.flush()
                 return cls._return_sensor_with_relations(sensor)
             except Exception as e:
                 Logger.err(str(e), LoggerType.APP)
@@ -128,13 +133,17 @@ class SensorRepository(BaseRepository):
                     sensor.visible_name = model.visible_name
 
                     if isinstance(model, SensorUpdateModel):
-                        sensor.value = str(model.value)
+                        if model.value is not None:
+                            sensor.value = str(model.value)
                         sensor.options = model.options
                         sensor.capability = model.capability
                         sensor.identifier = model.identifier
                         sensor.active = model.active
                         sensor.device_id = model.device_id
                         sensor.type = model.type.value
+                        sensor.name = model.name
+                        if model.unit is not None:
+                            sensor.unit = model.unit
                         # TODO other fields
 
                     if model.photo is not None:
@@ -156,6 +165,18 @@ class SensorRepository(BaseRepository):
                     )
             except Exception as e:
                 Logger.err(str(e), LoggerType.APP)
+
+    @classmethod
+    def set_capability_active(cls, device_id: int, capability: str, active: bool):
+        """Массово включить/выключить все сенсоры одной capability устройства."""
+        with write_session() as sess:
+            sensors = sess.exec(
+                select(SensorEntity)
+                .where(SensorEntity.device_id == device_id)
+                .where(SensorEntity.capability == capability)
+            ).all()
+            for sensor in sensors:
+                sensor.active = active
 
     @classmethod
     def find_sensors(cls, params: PageParams):

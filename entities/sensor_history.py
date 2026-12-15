@@ -14,6 +14,7 @@
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 from typing import Optional, TYPE_CHECKING
 
+from sqlalchemy import Index
 from sqlmodel import Field, Relationship
 
 from entities.mixins.created_updated import TimeStampMixin
@@ -42,6 +43,9 @@ class SensorHistory(
     table=True
 ):
     __tablename__ = 'device_sensors_history'
+    __table_args__ = (
+        Index('ix_device_sensors_history_sensor_created', 'sensor_id', 'created'),
+    )
 
     sensor: Optional["SensorEntity"] = Relationship(
         back_populates="history"
