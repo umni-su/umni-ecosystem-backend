@@ -1,14 +1,65 @@
-import socket
-import threading
+import hashlib
+import hmac
 import json
-from datetime import datetime
-from typing import Optional
-from dataclasses import dataclass
+import math
+import socket
+import sys
+import threading
 import time
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Callable, Optional
 
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from plugins.core.umni_devices.classes.device_rest_commands import Capability, SettingCapability
+
+# Категории, которыми прошивка помечает sensor_changed в syslog.
+CATEGORY_ALIASES = {
+    'ot': SettingCapability.OPENTHERM.value,
+    'oc': SettingCapability.OPENCOLLECTORS.value,
+}
+SIGNED_CONTEXT = 'umni.syslog.v1'
+SIGNED_SKEW_MS = 120_000
+REPLAY_TTL_MS = SIGNED_SKEW_MS * 2
+
+
+def _canonical_number(value: int | float) -> str:
+    """Повторить форматирование чисел cJSON (print_number) для HMAC."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    if not math.isfinite(value):
+        return 'null'
+    if value == int(value) and abs(value) <= 2_147_483_647:
+        return str(int(value))
+    text = '%.15g' % value
+    parsed = float(text)
+    max_value = max(abs(parsed), abs(value))
+    if abs(parsed - value) > max_value * sys.float_info.epsilon:
+        text = '%.17g' % value
+    return text
+
+
+def _canonical_json(value: Any) -> str:
+    if value is None:
+        return 'null'
+    if value is True:
+        return 'true'
+    if value is False:
+        return 'false'
+    if isinstance(value, (int, float)):
+        return _canonical_number(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+    if isinstance(value, list):
+        return '[' + ','.join(_canonical_json(v) for v in value) + ']'
+    if isinstance(value, dict):
+        keys = sorted(value.keys())
+        return '{' + ','.join(
+            json.dumps(k, ensure_ascii=False, separators=(',', ':')) + ':' + _canonical_json(value[k])
+            for k in keys
+        ) + '}'
+    raise TypeError(f'unsupported type: {type(value)!r}')
 
 
 @dataclass
@@ -36,13 +87,16 @@ class SyslogMessage:
 class SyslogListener:
     """Простой syslog слушатель на UDP"""
 
-    def __init__(self, host: str = '0.0.0.0', port: int = 514):
+    def __init__(self, host: str = '0.0.0.0', port: int = 514,
+                 token_resolver: Optional[Callable[[str], Optional[str]]] = None):
         self.host = host
         self.port = port
         self.socket = None
         self.running = False
         self.thread = None
         self.handlers = []
+        self.token_resolver = token_resolver
+        self._replay: dict[str, int] = {}
 
     def start(self):
         """Запуск слушателя"""
@@ -90,8 +144,52 @@ class SyslogListener:
         """Добавление обработчика для сообщений"""
         self.handlers.append(handler_func)
 
+    @staticmethod
+    def _is_signed_envelope(payload: Any) -> bool:
+        return isinstance(payload, dict) and 'sig' in payload and 'alg' in payload and 'v' in payload
+
+    def _verify_signed(self, envelope: dict[str, Any], token: str) -> Optional[dict[str, Any]]:
+        """Проверить конверт umni.syslog.v1 и вернуть вложенный data."""
+        try:
+            if (envelope.get('v') != 1
+                    or envelope.get('alg') != 'HS256'
+                    or envelope.get('ctx') != SIGNED_CONTEXT):
+                return None
+            ts_raw = envelope.get('ts')
+            ts = int(ts_raw) if isinstance(ts_raw, (str, int)) else None
+            nonce = envelope.get('nonce')
+            device = envelope.get('device')
+            event = envelope.get('event')
+            sig_hex = envelope.get('sig')
+            if (ts is None
+                    or not all(isinstance(x, str) and x for x in (nonce, device, event, sig_hex))):
+                return None
+
+            now_ms = int(time.time() * 1000)
+            if ts + SIGNED_SKEW_MS < now_ms or ts > now_ms + SIGNED_SKEW_MS:
+                return None
+
+            for key, seen_ts in list(self._replay.items()):
+                if now_ms - seen_ts > REPLAY_TTL_MS:
+                    self._replay.pop(key, None)
+            replay_key = f'{device}:{nonce}'
+            if replay_key in self._replay:
+                return None
+
+            unsigned = dict(envelope)
+            unsigned.pop('sig', None)
+            canonical = _canonical_json(unsigned).encode('utf-8')
+            expected = hmac.new(token.encode('utf-8'), canonical, hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(expected, sig_hex):
+                return None
+
+            self._replay[replay_key] = ts
+            return envelope.get('data')
+        except Exception:
+            return None
+
     def _parse_message(self, data: bytes, addr: tuple) -> Optional[SyslogMessage]:
-        """Парсинг syslog сообщения"""
+        """Парсинг syslog сообщения (плоский JSON и подписанный конверт)."""
         try:
             raw = data.decode('utf-8', errors='ignore').strip()
 
@@ -100,12 +198,38 @@ class SyslogListener:
                 return None
 
             device, topic, json_str = validated
-            data_dict = json.loads(json_str)
+            payload = json.loads(json_str)
+            if not isinstance(payload, dict):
+                return None
+
+            if self._is_signed_envelope(payload):
+                envelope_device = payload.get('device')
+                lookup = envelope_device if isinstance(envelope_device, str) and envelope_device else device
+                token = self.token_resolver(lookup) if self.token_resolver else None
+                if not token:
+                    return None
+                data_dict = self._verify_signed(payload, token)
+                if not isinstance(data_dict, dict):
+                    return None
+                if isinstance(envelope_device, str) and envelope_device:
+                    device = envelope_device
+            else:
+                # Если на устройстве задан токен, прошивка шлёт только подписанные
+                # события; неподписанное считаем подделкой.
+                if self.token_resolver and self.token_resolver(device):
+                    return None
+                data_dict = payload
+
+            capability_raw = data_dict.get('capability')
+            identifier_raw = data_dict.get('identifier')
+            if not isinstance(capability_raw, str) or not isinstance(identifier_raw, str):
+                return None
+            capability_raw = CATEGORY_ALIASES.get(capability_raw, capability_raw)
 
             try:
-                identifier = Capability(data_dict['identifier']).value
+                identifier = Capability(identifier_raw).value
             except ValueError:
-                identifier = data_dict['identifier']
+                identifier = identifier_raw
 
             return SyslogMessage(
                 timestamp=datetime.now(),
@@ -116,11 +240,11 @@ class SyslogListener:
                 device_name=device,
                 topic=topic,
                 data=SyslogMessageData(
-                    timestamp=data_dict['timestamp'],
-                    capability=SettingCapability(data_dict['capability']).value,
+                    timestamp=data_dict.get('timestamp'),
+                    capability=SettingCapability(capability_raw).value,
                     identifier=identifier,
-                    serial=data_dict['serial'] or None,
-                    value=data_dict['value']
+                    serial=data_dict.get('serial') or None,
+                    value=data_dict.get('value')
                 )
             )
 

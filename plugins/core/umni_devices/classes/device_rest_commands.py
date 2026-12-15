@@ -296,20 +296,19 @@ class NTCInfoResponse(ResponseBase):
 # ============ OneWire Models ============
 
 class OneWireSensor(BaseModel):
-    """OneWire датчик"""
-    sn: str = Field(..., min_length=16, max_length=16)
-    label: str
-    active: bool
-
-
-class OneWireData(BaseModel):
-    """Данные OneWire"""
-    sensors: List[OneWireSensor]
+    """OneWire датчик из /api/conf?section=onewire."""
+    serial: str
+    label: Optional[str] = None
+    active: bool = True
+    temperature: float = 0
+    calibration: float = 0
+    type: Optional[int] = None
+    location: Optional[str] = None
 
 
 class OneWireInfoResponse(ResponseBase):
-    """Ответ OneWire информации"""
-    data: Optional[OneWireData] = None
+    """Ответ OneWire информации (data — массив датчиков)."""
+    data: Optional[List[OneWireSensor]] = None
 
 
 # ============ RF433 Models ============
@@ -337,76 +336,122 @@ class RF433InfoResponse(ResponseBase):
 
 # ============ Opentherm Models ============
 
-class OpenthermControlType(str, Enum):
-    """Тип управления Opentherm"""
-    ON_OFF = "ON/OFF"
-    MODULATING = "MODULATING"
-
-
-class OpenthermDHWConfig(str, Enum):
-    """Конфигурация ГВС"""
-    INSTANTANEOUS = "INSTANTANEOUS"
-    STORAGE = "STORAGE"
-    UNKNOWN = "UNKNOWN"
+class OpenthermProperty(BaseModel):
+    """Свойство OpenTherm из state.properties"""
+    supported: bool = False
+    read: bool = False
+    write: bool = False
+    value: Any = None
+    min: Optional[float] = None
+    max: Optional[float] = None
+    unit: Optional[str] = None
 
 
 class OpenthermBoilerConfig(BaseModel):
-    """Конфигурация котла"""
-    control_type: OpenthermControlType
-    dhw_present: bool
-    dhw_config: OpenthermDHWConfig
-    ch2_present: bool
-    cooling_supported: bool
-    pump_control_allowed: bool
-    slave_ot_version: int
-    slave_product_version: int
+    """Конфигурация котла."""
+    # Строки, а не enum: прошивка может добавить новые значения.
+    control_type: str = ""
+    dhw_present: bool = False
+    dhw_config: str = ""
+    ch2_present: bool = False
+    cooling_supported: bool = False
+    pump_control_allowed: bool = False
+    slave_ot_version: int = 0
+    slave_product_version: int = 0
 
 
 class OpenthermBounds(BaseModel):
     """Границы значений"""
-    min: float
-    max: float
+    min: float = 0
+    max: float = 0
 
 
 class OpenthermBoundsData(BaseModel):
     """Данные границ"""
-    ch: OpenthermBounds
-    dhw: OpenthermBounds
-    heat_curve: OpenthermBounds
+    ch: OpenthermBounds = Field(default_factory=OpenthermBounds)
+    dhw: OpenthermBounds = Field(default_factory=OpenthermBounds)
+    hcr: Optional[OpenthermBounds] = None
+    heat_curve: Optional[OpenthermBounds] = None  # старое имя в прошивках
+
+
+class OpenthermSupportedFeatures(BaseModel):
+    """Флаги поддерживаемых возможностей котла"""
+    modulation_read: bool = False
+    modulation_write: bool = False
+    heat_curve_read: bool = False
+    heat_curve_write: bool = False
+    outside_temperature: bool = False
+    return_temperature: bool = False
+    pressure: bool = False
+    flow_rate: bool = False
+    dhw_present: bool = False
+    modulating: bool = False
+    ch_setpoint: bool = False
+    dhw_setpoint: bool = False
+    boiler_temperature: bool = False
+    dhw_temperature: bool = False
+    flame: bool = False
+    fault: bool = False
+    ch2_present: bool = False
+    cooling_supported: bool = False
+    pump_control_allowed: bool = False
+
+
+class OpenthermFaults(BaseModel):
+    """Детали ошибки котла (присутствуют только при is_fault)"""
+    active: bool = False
+    diagnostic: bool = False
+    service_request: bool = False
+    can_reset: bool = False
+    low_water_pressure: bool = False
+    gas_flame_fault: bool = False
+    air_pressure_fault: bool = False
+    water_over_temp: bool = False
+    oem_fault_code: int = 0
+    oem_diagnostic_code: int = 0
 
 
 class OpenthermState(BaseModel):
-    """Состояние Opentherm"""
-    ot_enabled: bool
-    ready: bool
-    adapter_success: bool
-    status_code: int
-    ch_enable: bool
-    ch_setpoint_requested: int
-    dhw_enable: bool
-    dhw_setpoint_requested: int
-    otc_enable: bool
-    cooling_enable: bool
-    ch2_enable: bool
-    modulation_level_set: int
-    heat_curve_ratio: int
-    central_heating_active: bool
-    hot_water_active: bool
-    flame_on: bool
-    is_fault: bool
-    boiler_temperature: float
-    return_temperature: float
-    dhw_temperature: float
-    outside_temperature: float
-    dhw_setpoint_current: float
-    ch_max_setpoint: float
-    modulation: int
-    pressure: float
-    flow_rate: float
-    flow_rate_ch2: float
-    fault_code: int
-    boiler_config: OpenthermBoilerConfig
-    bounds: OpenthermBoundsData
+    """Состояние OpenTherm (ключи соответствуют JSON прошивки)"""
+    en: bool = False
+    ready: bool = False
+    adapter_success: bool = False
+    status_code: int = 0
+
+    ch_en: bool = False
+    ch_sp: float = 0
+    dhw_en: bool = False
+    dhw_sp: float = 0
+    otc_en: bool = False
+    cool_en: bool = False
+    ch2_en: bool = False
+    mod: float = 0
+    hcr: float = 0
+
+    ch_active: bool = False
+    dhw_active: bool = False
+    flame_on: bool = False
+    is_fault: bool = False
+    diagnostic: bool = False
+    reset_available: bool = False
+    reset_pending: bool = False
+    reset_result: str = ""
+
+    boiler_temperature: float = 0
+    return_temperature: float = 0
+    dhw_temperature: float = 0
+    outside_temperature: float = 0
+    modulation: float = 0
+    pressure: float = 0
+    flow_rate: float = 0
+    flow_rate_ch2: float = 0
+    fault_code: int = 0
+
+    boiler_config: OpenthermBoilerConfig = Field(default_factory=OpenthermBoilerConfig)
+    bounds: OpenthermBoundsData = Field(default_factory=OpenthermBoundsData)
+    supported_features: OpenthermSupportedFeatures = Field(default_factory=OpenthermSupportedFeatures)
+    properties: Dict[str, OpenthermProperty] = Field(default_factory=dict)
+    faults: Optional[OpenthermFaults] = None
 
 
 class OpenthermData(BaseModel):
@@ -417,6 +462,18 @@ class OpenthermData(BaseModel):
 class OpenthermInfoResponse(ResponseBase):
     """Ответ Opentherm информации"""
     data: Optional[OpenthermData] = None
+
+
+class OpenthermResetData(BaseModel):
+    """Результат сброса ошибки котла"""
+    reset_sent: bool = False
+    pending: bool = False
+    reason: str = ""
+
+
+class OpenthermResetResponse(ResponseBase):
+    """Ответ сброса ошибки котла"""
+    data: Optional[OpenthermResetData] = None
 
 
 # ============ Switch Models ============
@@ -892,9 +949,10 @@ class DeviceRestCommands:
         return NTCInfoResponse.model_validate(response.model_dump())
 
     def get_onewire_info(self) -> OneWireInfoResponse:
-        """Получение информации о OneWire датчиках"""
-        response = self.get_configuration(section=SettingCapability.ONEWIRE.value)
-        return OneWireInfoResponse.model_validate(response.model_dump())
+        """Получение информации о OneWire датчиках (ответ — массив)."""
+        return OneWireInfoResponse(**self._request(
+            'GET', '/api/conf', params={'section': SettingCapability.ONEWIRE.value}
+        ))
 
     def get_rf433_info(self) -> RF433InfoResponse:
         """Получение информации об RF433 устройствах"""
@@ -924,6 +982,16 @@ class DeviceRestCommands:
         """
         data = {"capability": capability}
         return StateResponse(**self._request('POST', '/api/state', data=data))
+
+    def get_opentherm_info(self) -> OpenthermInfoResponse:
+        """Получение состояния и свойств OpenTherm"""
+        return OpenthermInfoResponse(**self._request(
+            'POST', '/api/state', data={"capability": Capability.OPENTHERM.value}
+        ))
+
+    def reset_opentherm_fault(self) -> OpenthermResetResponse:
+        """Сброс ошибки котла (remote reset). Прошивка требует непустой JSON."""
+        return OpenthermResetResponse(**self._request('POST', '/api/opentherm/reset', data={}))
 
     # ============ POST Methods ============
 

@@ -270,6 +270,10 @@ msgstr "Syslog порт"
 msgid "Syslog address"
 msgstr "Syslog адрес"
 
+#: plugins/core/umni_devices/umni_devices_plugin.py:47
+msgid "OpenTherm poll interval (seconds)"
+msgstr "Интервал опроса OpenTherm (секунды)"
+
 #: repositories/rules_repository.py:96
 msgid "Rule not found"
 msgstr "Правило не найдено"
@@ -512,4 +516,37 @@ msgstr ""
 
 #~ msgid "Instant events (LAN event monitor)"
 #~ msgstr ""
+
+
+#: routes/locations.py
+msgid "Locations management"
+msgstr "Управление расположениями"
+
+#: routes/locations.py
+msgid "View locations"
+msgstr "Просмотр расположений"
+
+#: routes/locations.py
+msgid "Allow to view locations list"
+msgstr "Разрешить просматривать список расположений"
+
+#: routes/locations.py
+msgid "Creating locations"
+msgstr "Создание расположений"
+
+#: routes/locations.py
+msgid "Allow to create locations"
+msgstr "Разрешить создание расположений"
+
+#: routes/locations.py
+msgid "Updating locations"
+msgstr "Обновление расположений"
+
+#: routes/locations.py
+msgid "Allow to update locations"
+msgstr "Разрешить обновление расположений"
+
+#: routes/locations.py
+msgid "Deleting locations"
+msgstr "Удаление расположений"
 

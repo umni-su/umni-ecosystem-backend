@@ -5,10 +5,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Dict, Any, Optional, List
 
+from pydantic import Field
 from zeroconf import Zeroconf
 
 from classes.l10n.l10n import _
 from classes.devices.device_registry import device_registry
+from classes.devices.device_sensor_type_enum import DeviceSensorTypeEnum
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from models.device_model_relations import DeviceModelWithRelations
@@ -24,7 +26,7 @@ from plugins.core.umni_devices.classes.device_auth import (
     AUTH_NONE, AUTH_OK, AUTH_OFFLINE, AUTH_REQUIRED, TOKEN_FIELD
 )
 from plugins.core.umni_devices.classes.device_rest_commands import (
-    DeviceRestCommands, Capability, PortOptionBase, HTTPError
+    DeviceRestCommands, Capability, SettingCapability, PortOptionBase, HTTPError
 )
 from plugins.core.umni_devices.classes.device_synchronizer import DeviceSynchronizer
 from plugins.core.umni_devices.classes.mds_scanner import MDNSScanner
@@ -41,6 +43,7 @@ class UmniDevicesConfig(BasePluginConfig):
     syslog_addr: str = "0.0.0.0"
     syslog_port: int = 514
     allow_bearer_fallback: bool = False  # Повторять запрос с Bearer, если HMAC отклонён (токен уходит открытым текстом)
+    opentherm_poll_interval: int = Field(default=300, ge=10)  # Опрос OpenTherm по REST (сек)
 
     def __init__(self, **data):
         super().__init__(**data)
@@ -51,6 +54,8 @@ class UmniDevicesConfig(BasePluginConfig):
         self.model_fields['syslog_addr'].description = _('Syslog address')
         self.model_fields['allow_bearer_fallback'].description = _(
             'Allow Bearer fallback when HMAC is rejected (token is sent in plain text)')
+        self.model_fields['opentherm_poll_interval'].description = _(
+            'OpenTherm poll interval (seconds)')
 
 
 class UmniDevicesPlugin(BasePlugin):
@@ -72,6 +77,8 @@ class UmniDevicesPlugin(BasePlugin):
         self._sync_interval = 300  # 5 минут
         # external_id -> (рабочий IP, время проверки)
         self._ip_cache: Dict[str, tuple] = {}
+        # device_id -> время последнего REST-опроса OpenTherm
+        self._opentherm_poll_cache: Dict[int, float] = {}
 
         self.zeroconf = Zeroconf()
         self.scanner = MDNSScanner(self.config.service_type)
@@ -80,12 +87,20 @@ class UmniDevicesPlugin(BasePlugin):
     def run_syslog(self):
         self.syslog = SyslogListener(
             host=self.config.syslog_addr,
-            port=self.config.syslog_port
+            port=self.config.syslog_port,
+            token_resolver=self._token_for,
         )
 
         def new_syslog_message(msg: SyslogMessage):
             device = self.get_device(msg.device_name)
+            if device is None:
+                Logger.debug(f"Syslog from unknown device: {msg.device_name}", LoggerType.PLUGINS)
+                return
             identifier = msg.data.identifier
+            if msg.data.capability == SettingCapability.OPENTHERM.value:
+                # Прошивка публикует enable-состояния с subtype ch/dhw,
+                # а сенсоры называются ch_en/dhw_en.
+                identifier = {'ch': 'ch_en', 'dhw': 'dhw_en'}.get(identifier, identifier)
             value = round(msg.data.value, 2) if isinstance(msg.data.value, float) else msg.data.value
             self.manager.update_value_in_db(
                 device_name=device.unique_id,
@@ -229,11 +244,53 @@ class UmniDevicesPlugin(BasePlugin):
                     index=port_options.index,
                     level=bool(value)
                 )
+            # OPENTHERM
+            elif sensor.capability == Capability.OPENTHERM.value:
+                return self._set_opentherm_value(controller, sensor, value)
             Logger.debug(f"Set sensor: {sensor.device.external_id}, {sensor.capability}, {value}")
         except Exception as e:
             Logger.err(str(e), LoggerType.PLUGINS)
             return False
         return True
+
+    @staticmethod
+    def _opentherm_value(sensor: SensorModelWithDevice, value: Any):
+        """Привести значение к bool/int, как его ждёт прошивка."""
+        if sensor.type is DeviceSensorTypeEnum.SETPOINT:
+            options = sensor.options or {}
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                return None
+            number = min(max(number, options.get('min', 0)), options.get('max', 100))
+            return int(round(number))
+        return value is True or str(value).strip().lower() in ('1', 'true', 'on', 'yes')
+
+    def _set_opentherm_value(
+            self,
+            controller: DeviceRestCommands,
+            sensor: SensorModelWithDevice,
+            value: Any,
+    ) -> bool:
+        key = sensor.identifier
+        if not key:
+            return False
+        # Сброс ошибки: свитч отражает reset_available, запись шлёт команду reset.
+        # Срабатываем на любое переключение — иначе «выключение» уже включённого
+        # свитча не отправило бы команду.
+        if key == 'reset':
+            response = controller.reset_opentherm_fault()
+            return bool(response.success and response.data and response.data.reset_sent)
+
+        converted = self._opentherm_value(sensor, value)
+        if converted is None:
+            Logger.err(f"Invalid OpenTherm value for {key}: {value!r}", LoggerType.PLUGINS)
+            return False
+
+        response = controller.configure_opentherm(**{key: converted})
+        if response.success:
+            device_registry.update_sensor_value(sensor.id, converted)
+        return bool(response.success)
 
     def locate(
             self,
@@ -588,14 +645,21 @@ class UmniDevicesPlugin(BasePlugin):
 
         # TODO other checks
 
+        last_ot_poll = self._opentherm_poll_cache.get(device.id)
+        poll_interval = max(1, int(self.config.opentherm_poll_interval))
+        poll_opentherm = last_ot_poll is None or time.time() - last_ot_poll >= poll_interval
+
         saver = DeviceSynchronizer(
             mdns_info=mdns_device,
             device=device,
             allow_bearer_fallback=self.config.allow_bearer_fallback,
             device_type=self.name,
+            poll_opentherm=poll_opentherm,
         )
 
         saver.sync_device()
+        if saver.opentherm_attempted:
+            self._opentherm_poll_cache[device.id] = time.time()
 
     def _check_port(self, ip: str, port: int, timeout: float = 1.5) -> bool:
         """Быстрая проверка порта (telnet)"""

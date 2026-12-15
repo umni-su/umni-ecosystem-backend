@@ -264,6 +264,10 @@ msgstr ""
 msgid "Syslog address"
 msgstr ""
 
+#: plugins/core/umni_devices/umni_devices_plugin.py:47
+msgid "OpenTherm poll interval (seconds)"
+msgstr ""
+
 #: repositories/rules_repository.py:96
 msgid "Rule not found"
 msgstr ""
@@ -447,5 +451,38 @@ msgstr ""
 
 #: routes/widgets.py:59
 msgid "Error creating widget"
+msgstr ""
+
+
+#: routes/locations.py
+msgid "Locations management"
+msgstr ""
+
+#: routes/locations.py
+msgid "View locations"
+msgstr ""
+
+#: routes/locations.py
+msgid "Allow to view locations list"
+msgstr ""
+
+#: routes/locations.py
+msgid "Creating locations"
+msgstr ""
+
+#: routes/locations.py
+msgid "Allow to create locations"
+msgstr ""
+
+#: routes/locations.py
+msgid "Updating locations"
+msgstr ""
+
+#: routes/locations.py
+msgid "Allow to update locations"
+msgstr ""
+
+#: routes/locations.py
+msgid "Deleting locations"
 msgstr ""
 
