@@ -24,7 +24,7 @@ from classes.rules.rule_conditions import (
     RuleOperand,
     RuleConditionKey
 )
-from models.rule_model import NodeConditionOptions, NodeConditionComparison
+from models.rule_model import NodeConditionOptions, NodeConditionComparison, NodeConditionState
 from models.ui_models import UiListItem
 from repositories.camera_repository import CameraRepository
 from repositories.device_repository import DeviceRepository
@@ -103,9 +103,13 @@ class RuleConditionExecutor(RuleBaseExecutor):
                     )
             elif condition.group == RuleConditionGroupKey.STATE.value:
                 if condition.key == RuleConditionKey.STATE_CAMERA_RECORDING.value:
+                    expected = True
+                    if isinstance(condition.action, NodeConditionState):
+                        expected = condition.action.recording
                     condition_result = self.state_camera_recording(
                         operand=condition.operand,
-                        items=items
+                        items=items,
+                        expected=expected
                     )
 
             if not condition_result:
@@ -174,11 +178,19 @@ class RuleConditionExecutor(RuleBaseExecutor):
         return operators[op](float(left), float(right))
 
     @classmethod
-    def state_camera_recording(cls, operand: str, items: list[UiListItem]):
+    def state_camera_recording(
+            cls,
+            operand: str,
+            items: list[UiListItem],
+            expected: bool = True,
+    ):
         results = []
         for item in items:
             stream = StreamRegistry.find_by_camera_id(item.id)
-            results.append(bool(stream and stream.write))
+            recording_now = bool(
+                stream and (stream.write or stream.is_rule_recording_active())
+            )
+            results.append(recording_now == expected)
         return cls._combine(operand, results)
 
     @classmethod

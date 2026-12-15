@@ -1353,3 +1353,6 @@ msgstr "Камера / событие"
 
 msgid "Variables depend on the trigger: sensor and device variables are available for sensor triggers; camera and event variables for motion and camera actions."
 msgstr "Переменные зависят от триггера: переменные сенсора и устройства доступны для триггеров сенсоров, камеры и события — для движения и действий с камерой."
+
+msgid "Recording in progress"
+msgstr "Идёт запись"

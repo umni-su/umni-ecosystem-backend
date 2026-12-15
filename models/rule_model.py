@@ -85,12 +85,16 @@ class NodeConditionComparison(BaseModel):
         use_enum_values = True  # Эта опция автоматически использует значения enum
 
 
+class NodeConditionState(BaseModel):
+    recording: bool = True
+
+
 class RuleNodeConditionItem(BaseModel):
     operand: str
     group: str
     key: str
     items: Optional[List[UiListItem]]
-    action: NodeConditionActionAvailable | NodeConditionComparison | None = None
+    action: NodeConditionActionAvailable | NodeConditionComparison | NodeConditionState | None = None
 
 
 class NodeTriggerOptions(BaseModel):
