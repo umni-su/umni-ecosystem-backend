@@ -14,6 +14,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import threading
 import time
 from datetime import datetime
 from typing import Optional, List
@@ -32,8 +33,13 @@ class NotificationQueueService(BaseService):
 
     name = "notifications_queue"
     _lock = Lock()
+    _wake_event = threading.Event()
     _processing_interval = 10  # секунды между проверками
     _batch_size = 10  # количество сообщений за одну итерацию
+
+    @classmethod
+    def wake(cls):
+        cls._wake_event.set()
 
     def run(self):
         while self.running:
@@ -41,11 +47,13 @@ class NotificationQueueService(BaseService):
                 with self._lock:
                     self._process_queue_batch()
 
-                time.sleep(self._processing_interval)
+                self._wake_event.wait(self._processing_interval)
+                self._wake_event.clear()
 
             except Exception as e:
                 Logger.err(f"🔊 Error in main loop {self.name}: {e}", LoggerType.NOTIFICATIONS)
-                time.sleep(30)  # пауза при критической ошибке
+                self._wake_event.wait(30)  # пауза при критической ошибке
+                self._wake_event.clear()
 
     def _process_queue_batch(self):
         """Обработка батча сообщений из очереди"""
@@ -56,15 +64,17 @@ class NotificationQueueService(BaseService):
             )
 
             if not queue_items:
-                return
+                return False
 
             Logger.info(f"🔊 Process {len(queue_items)} messages in queue", LoggerType.NOTIFICATIONS)
 
             for queue_item in queue_items:
                 self._process_single_message(queue_item)
+            return True
 
         except Exception as e:
             Logger.err(f"🔊 Error on batch: {e}")
+            return False
 
     def _process_single_message(self, queue_item: NotificationQueueModel):
         """Обработка одного сообщения из очереди"""

@@ -32,6 +32,11 @@ from classes.l10n.l10n import _
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from classes.notifications.base_registered_notification import BaseRegisteredNotification
+from classes.notifications.notification_media import (
+    attachment_mode,
+    links_plain,
+    screenshot_path,
+)
 from models.notification_model import NotificationModel, NotificationOptionsBaseModel
 from models.notification_queue_model import NotificationQueueModel
 from entities.enums.notification_type_enum import NotificationTypeEnum
@@ -269,6 +274,23 @@ class TelegramNotification(BaseRegisteredNotification):
             disable_web_page_preview = kwargs.get('disable_web_page_preview', True)
 
             text = self._format_message(notification_queue)
+            links = links_plain(notification_queue)
+            if links:
+                text = f"{text}\n{links}"
+
+            mode = attachment_mode(notification_queue)
+            shot = screenshot_path(notification_queue) if mode in ('auto', 'file') else None
+            if shot:
+                try:
+                    await client.send_file(
+                        chat_id,
+                        shot,
+                        caption=text[:1024],
+                        parse_mode=parse_mode,
+                    )
+                    return True
+                except Exception as e:
+                    Logger.warn(f"Telegram photo send failed, fallback to text: {e}", LoggerType.NOTIFICATIONS)
 
             # Отправляем сообщение
             await client.send_message(

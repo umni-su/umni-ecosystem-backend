@@ -125,6 +125,7 @@ class NotificationQueueRepository(BaseRepository):
     @classmethod
     def create_queue_item(cls, model: NotificationQueueCreateModel) -> Optional[NotificationQueueModel]:
         """Создать новый элемент очереди"""
+        result = None
         with write_session() as sess:
             try:
                 queue_item = NotificationQueueEntity(
@@ -138,13 +139,20 @@ class NotificationQueueRepository(BaseRepository):
                 )
 
                 sess.add(queue_item)
-                sess.commit()
+                sess.flush()
                 sess.refresh(queue_item)
-                return NotificationQueueModel.model_validate(queue_item.to_dict())
+                result = NotificationQueueModel.model_validate(queue_item.to_dict())
 
             except Exception as e:
                 Logger.err(str(e), LoggerType.NOTIFICATIONS)
                 return None
+        if result is not None:
+            try:
+                from services.notification_queue.notification_queue_service import NotificationQueueService
+                NotificationQueueService.wake()
+            except Exception:
+                pass
+        return result
 
     @classmethod
     def update_queue_item(

@@ -19,11 +19,12 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Depends, Request
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, HTTPException, Depends, Request, Query
+from fastapi.responses import FileResponse, StreamingResponse
 
 from typing import Annotated
 from classes.auth.auth import Auth
+from classes.auth.media_tokens import verify_media_token
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from models.camera_event_model import CameraEventModel
@@ -44,6 +45,42 @@ async def stream_video(
 ):
     event = CameraEventsRepository.get_event(event_id, True)
     return event
+
+
+@events.get("/{event_id}/media/{kind}")
+async def get_event_media_signed(
+        event_id: int,
+        kind: str,
+        exp: int | None = Query(default=None),
+        sig: str | None = Query(default=None),
+):
+    """Подписанная ссылка на медиа события для писем/уведомлений/вебхуков."""
+    if not verify_media_token(event_id, kind, exp, sig):
+        raise HTTPException(status_code=403, detail="Invalid or expired media link")
+    event = CameraEventsRepository.get_event(event_id, True)
+    if kind == 'recording':
+        if event.recording is None or not event.recording.path:
+            raise HTTPException(status_code=404, detail="Event has no recording")
+        video_path = event.recording.path
+        if not os.path.exists(video_path):
+            raise HTTPException(status_code=404, detail="Video not found")
+        ext = os.path.splitext(video_path)[1].lower()
+        mime_type = {
+            '.mp4': 'video/mp4',
+            '.avi': 'video/x-msvideo',
+            '.mov': 'video/quicktime'
+        }.get(ext, 'application/octet-stream')
+        return FileResponse(video_path, media_type=mime_type, content_disposition_type="inline")
+
+    file_path = event.original if kind == 'original' else event.resized
+    if not file_path or not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="Screenshot not found")
+    filename = os.path.basename(file_path)
+    return FileResponse(
+        file_path,
+        media_type="image/jpeg",
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
 
 
 @events.delete("/{event_id}", response_model=SuccessResponse)

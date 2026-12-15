@@ -34,13 +34,17 @@ def public_event_url(event_id: int | None) -> str | None:
 
 
 def public_media_url(event_id: int, kind: str) -> str | None:
-    """Ссылка на медиа события (пока использует обычный API-путь)."""
+    """Подписанная ссылка на медиа события (без пользовательского токена)."""
     base = (settings.APP_PUBLIC_URL or '').strip().rstrip('/')
     if not base or event_id is None:
         return None
-    if kind == 'recording':
-        return f"{base}{settings.API_ROOT}/events/{event_id}/play"
-    return f"{base}{settings.API_ROOT}/events/{event_id}/download"
+    from classes.auth.media_tokens import build_media_token
+    media_kind = kind if kind in ('screenshot', 'original', 'recording') else 'screenshot'
+    exp, sig = build_media_token(event_id, media_kind)
+    return (
+        f"{base}{settings.API_ROOT}/events/{event_id}/media/{media_kind}"
+        f"?exp={exp}&sig={sig}"
+    )
 
 
 class RuleArtifact(BaseModel):

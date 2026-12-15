@@ -22,6 +22,7 @@ from classes.l10n.l10n import _
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from classes.notifications.base_registered_notification import BaseRegisteredNotification
+from classes.notifications.notification_media import attachment_mode, links_html, links_plain
 from models.notification_model import NotificationOptionsBaseModel, NotificationModel
 from models.notification_queue_model import NotificationQueueModel
 
@@ -102,18 +103,23 @@ class MatrixNotification(BaseRegisteredNotification):
             client.access_token = options.decrypted_token.strip()
 
             # Формируем контент сообщения
-            content = {"msgtype": "m.text", "body": notification_queue.message}
+            base_message = notification_queue.message or ''
+            extra_plain = links_plain(notification_queue) if attachment_mode(notification_queue) != 'none' else ''
+            extra_html = links_html(notification_queue) if attachment_mode(notification_queue) != 'none' else ''
+            plain_message = base_message + (f"\n{extra_plain}" if extra_plain else '')
+            html_message = base_message + (f"<br>{extra_html}" if extra_html else '')
+            content = {"msgtype": "m.text", "body": plain_message}
 
             if options.enable_html:
-                plain_body = f"{notification_queue.subject}\n{notification_queue.message}" if notification_queue.subject else notification_queue.message
-                formatted = f"<strong>{notification_queue.subject}</strong><br/>{notification_queue.message}" if notification_queue.subject else notification_queue.message
+                plain_body = f"{notification_queue.subject}\n{plain_message}" if notification_queue.subject else plain_message
+                formatted = f"<strong>{notification_queue.subject}</strong><br/>{html_message}" if notification_queue.subject else html_message
                 content.update({
                     "body": plain_body,
                     "format": "org.matrix.custom.html",
                     "formatted_body": formatted
                 })
             elif notification_queue.subject:
-                content["body"] = f"{notification_queue.subject}\n{notification_queue.message}"
+                content["body"] = f"{notification_queue.subject}\n{plain_message}"
 
             # 1. Пробуем отправить сообщение
             response = await client.room_send(
