@@ -13,23 +13,29 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from typing import Any
+
 from classes.events.event_bus import event_bus
 from classes.events.event_types import EventType
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
+from classes.rules.rule_context import (
+    RuleContext,
+    RuleArtifact,
+    public_event_url,
+    public_media_url,
+)
 from classes.rules.rule_execution_tracker import RuleExecutionTracker
 from classes.rules.rule_executor import RuleExecutor
 from classes.rules.rules_store import rules_triggers_store
 from classes.thread.task_manager import TaskManager
-from database.session import write_session
-from entities.rule_entity import RuleNode
 from models.camera_event_model import CameraEventModel
 from models.device_model_relations import DeviceModelWithRelations
-from models.rule_model import RuleNodeTypes, NodeVisualize, RuleNodeTypeKeys
+from models.rule_model import RuleModel, RuleNodeTypeKeys
 from models.sensor_model import SensorModelWithDevice
+from repositories.camera_events_repository import CameraEventsRepository
 from repositories.rules_repository import RulesRepository
 from services.base_service import BaseService
-from sqlmodel import select
 
 """
 Сервис-класс обработки правил автоматизаций
@@ -42,95 +48,221 @@ class RuleService(BaseService):
     task_manager: TaskManager | None = None
     execution_tracker = RuleExecutionTracker()
 
+    @staticmethod
+    def _sensor_variables(sensor: SensorModelWithDevice, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+        device = sensor.device
+        variables = {
+            "sensor.id": sensor.id,
+            "sensor.name": sensor.visible_name or sensor.name or sensor.identifier,
+            "sensor.identifier": sensor.identifier,
+            "sensor.value": sensor.value,
+            "sensor.unit": sensor.unit,
+            "sensor.device.id": sensor.device_id,
+            "sensor.device.name": device.name if device else None,
+            "trigger.value": sensor.value,
+        }
+        if device is not None:
+            variables["device.id"] = device.id
+            variables["device.name"] = device.name
+            variables["device.title"] = device.title
+        if extra:
+            variables.update(extra)
+        return variables
+
+    @staticmethod
+    def _event_artifacts(event_model: CameraEventModel) -> list[RuleArtifact]:
+        artifacts: list[RuleArtifact] = []
+        event_url = public_event_url(event_model.id)
+        artifacts.append(
+            RuleArtifact(
+                kind="screenshot",
+                event_id=event_model.id,
+                camera_id=event_model.camera.id if event_model.camera else None,
+                path=event_model.resized or event_model.original,
+                url=event_url,
+                media_url=public_media_url(event_model.id, "screenshot"),
+            )
+        )
+        if event_model.recording is not None or event_model.type is not None:
+            record_path = event_model.recording.path if event_model.recording else None
+            pending = bool(event_model.recording and not record_path and event_model.end is None)
+            artifacts.append(
+                RuleArtifact(
+                    kind="recording",
+                    event_id=event_model.id,
+                    camera_id=event_model.camera.id if event_model.camera else None,
+                    path=record_path,
+                    url=event_url,
+                    media_url=public_media_url(event_model.id, "recording"),
+                    pending=pending,
+                )
+            )
+        return artifacts
+
+    @classmethod
+    def _event_variables(cls, event: CameraEventModel) -> dict[str, Any]:
+        camera = event.camera
+        area = event.area
+        return {
+            "event.id": event.id,
+            "event.url": public_event_url(event.id),
+            "event.start": event.start.isoformat() if event.start else None,
+            "event.end": event.end.isoformat() if event.end else None,
+            "event.duration": event.duration,
+            "camera.id": camera.id if camera else None,
+            "camera.name": camera.name if camera else None,
+            "area.id": area.id if area else None,
+            "area.name": area.name if area else None,
+            "trigger.value": event.id,
+        }
+
     def run_execution_trigger(
             self,
             entity_id: int,
             trigger: RuleNodeTypeKeys,
+            *,
+            trigger_data: dict[str, Any] | None = None,
+            variables: dict[str, Any] | None = None,
+            artifacts: list[RuleArtifact] | None = None,
             **kwargs
     ):
         trigger_entity_id: int = entity_id
 
         exists = rules_triggers_store.find(key=trigger).exists(entity_id=trigger_entity_id)
-        if exists:
-            trigger_models = rules_triggers_store.find(key=trigger).find(entity_id=trigger_entity_id)
-            rules = []
-            for model in trigger_models:
-                Logger.debug(
-                    f"✅ Rule {model.rule_id} has entity {trigger_entity_id} with all ids: {model.ids}",
+        if not exists:
+            return
+
+        trigger_models = rules_triggers_store.find(key=trigger).find(entity_id=trigger_entity_id)
+        rules: list[RuleModel] = []
+        for model in trigger_models:
+            Logger.debug(
+                f"✅ Rule {model.rule_id} has entity {trigger_entity_id} with all ids: {model.ids}",
+                LoggerType.RULES
+            )
+            rule = RulesRepository.get_rule(model.rule_id)
+            if rule is None or not rule.enabled:
+                continue
+            rules.append(rule)
+
+        # Правила с большим priority выполняются раньше
+        for rule in sorted(rules, key=lambda r: r.priority or 0, reverse=True):
+            if self.execution_tracker.is_executing(rule.id):
+                Logger.warn(
+                    f"⚠️ Rule {rule.id} is already executing, skipping",
                     LoggerType.RULES
                 )
-                rule = RulesRepository.get_rule(model.rule_id)
-                if rule is None or not rule.enabled:
-                    continue
-                rules.append(rule)
-
-            # Правила с большим priority выполняются раньше
-            for rule in sorted(rules, key=lambda r: r.priority or 0, reverse=True):
-                if self.execution_tracker.is_executing(rule.id):
-                    Logger.warn(
-                        f"⚠️ Rule {rule.id} is already executing, skipping",
-                        LoggerType.RULES
-                    )
-                    continue
-                self._execute_rule_with_tracking(
-                    rule,
-                    trigger_entity_id,
-                    **kwargs
-                )
+                continue
+            self._execute_rule_with_tracking(
+                rule,
+                trigger,
+                trigger_entity_id,
+                trigger_data=trigger_data or {},
+                variables=variables or {},
+                artifacts=list(artifacts or []),
+            )
 
     def run_execution_motion_start(self, event: CameraEventModel):
-        self.run_execution_trigger(event.area_id, RuleNodeTypeKeys.MOTION_START)
+        full_event = self._full_event(event)
+        self.run_execution_trigger(
+            event.area_id,
+            RuleNodeTypeKeys.MOTION_START,
+            trigger_data=full_event.model_dump(mode='json'),
+            variables=self._event_variables(full_event),
+            artifacts=self._event_artifacts(full_event),
+        )
 
     def run_execution_motion_end(self, event: CameraEventModel):
-        self.run_execution_trigger(event.area_id, RuleNodeTypeKeys.MOTION_END)
+        full_event = self._full_event(event)
+        self.run_execution_trigger(
+            event.area_id,
+            RuleNodeTypeKeys.MOTION_END,
+            trigger_data=full_event.model_dump(mode='json'),
+            variables=self._event_variables(full_event),
+            artifacts=self._event_artifacts(full_event),
+        )
 
-    def run_device_change_state(self, device: DeviceModelWithRelations):
-        self.run_execution_trigger(device.id, RuleNodeTypeKeys.DEVICES_CHANGES)
+    @staticmethod
+    def _full_event(event: CameraEventModel) -> CameraEventModel:
+        try:
+            return CameraEventsRepository.get_event(event.id, relations=True)
+        except Exception:
+            return event
 
     def run_sensor_change_state(self, sensor: SensorModelWithDevice):
+        sensor_data = sensor.model_dump(mode='json')
+        variables = self._sensor_variables(sensor)
+        # Триггер "Данные сенсора"
         self.run_execution_trigger(
             sensor.id,
             RuleNodeTypeKeys.SENSORS_CHANGES,
-            sensor=sensor
+            trigger_data={"sensor": sensor_data},
+            variables=variables,
         )
+        # Триггер "Состояние меняется" — смена состояния любого сенсора устройства
+        if sensor.device_id is not None:
+            self.run_execution_trigger(
+                sensor.device_id,
+                RuleNodeTypeKeys.DEVICES_CHANGES,
+                trigger_data={"sensor": sensor_data},
+                variables=variables,
+            )
 
     def _execute_rule_with_tracking(
-            self, rule,
+            self,
+            rule: RuleModel,
+            trigger: RuleNodeTypeKeys | None = None,
             entity_id: int | None = None,
-            **kwargs):
+            *,
+            trigger_data: dict[str, Any] | None = None,
+            variables: dict[str, Any] | None = None,
+            artifacts: list[RuleArtifact] | None = None,
+    ):
         """Запускает выполнение правила с отслеживанием статуса"""
-        # Пытаемся пометить правило как выполняющееся
         if not self.execution_tracker.mark_executing(rule.id):
             Logger.warn(f"Rule {rule.id} is already executing, skipping", LoggerType.RULES)
             return
 
+        context = RuleContext(
+            rule_id=rule.id,
+            rule_name=rule.name,
+            trigger_key=str(trigger) if trigger else None,
+            trigger_entity_type=self._trigger_entity_type(trigger),
+            trigger_entity_id=entity_id,
+            trigger_data=trigger_data or {},
+            variables=variables or {},
+            artifacts=artifacts or [],
+        )
+
         try:
-            # Запускаем выполнение в отдельном потоке или синхронно
             if RuleService.task_manager:
-                # Обязательно передаем entity_id
                 RuleService.task_manager.submit(
                     self._execute_rule,
                     rule=rule,
-                    entity_id=entity_id,
-                    **kwargs
+                    context=context,
                 )
             else:
-                self._execute_rule(rule, entity_id, **kwargs)
+                self._execute_rule(rule, context)
         except Exception as e:
-            # В случае ошибки при запуске снимаем блокировку
             self.execution_tracker.mark_completed(rule.id)
-            raise e
+            Logger.err(f"Failed to schedule rule {rule.id}: {e}", LoggerType.RULES)
 
-    def _execute_rule(
-            self,
-            rule,
-            entity_id: int | None = None,
-            **kwargs):
+    @staticmethod
+    def _trigger_entity_type(trigger: RuleNodeTypeKeys | None) -> str | None:
+        if trigger == RuleNodeTypeKeys.SENSORS_CHANGES:
+            return 'sensor'
+        if trigger == RuleNodeTypeKeys.DEVICES_CHANGES:
+            return 'device'
+        if trigger in (RuleNodeTypeKeys.MOTION_START, RuleNodeTypeKeys.MOTION_END):
+            return 'camera_area'
+        return None
+
+    def _execute_rule(self, rule: RuleModel, context: RuleContext):
         """Внутренний метод выполнения правила"""
         try:
-            RuleExecutor(rule).execute(entity_id, **kwargs)
+            RuleExecutor(rule, context=context).execute()
+        except Exception as e:
+            Logger.err(f"Rule {rule.id} execution failed: {e}", LoggerType.RULES)
         finally:
-            # Всегда снимаем блокировку после выполнения
             self.execution_tracker.mark_completed(rule.id)
 
     def run(self):
@@ -138,7 +270,6 @@ class RuleService(BaseService):
 
         event_bus.subscribe(EventType.MOTION_START, self.run_execution_motion_start)
         event_bus.subscribe(EventType.MOTION_END, self.run_execution_motion_end)
-        event_bus.subscribe(EventType.DEVICE_CHANGE_STATE, self.run_device_change_state)
         event_bus.subscribe(EventType.SENSOR_CHANGE_STATE, self.run_sensor_change_state)
 
         RuleService.task_manager = TaskManager(max_workers=4)

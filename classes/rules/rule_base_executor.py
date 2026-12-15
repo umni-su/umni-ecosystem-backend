@@ -13,25 +13,47 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-from classes.logger.logger import Logger
-from classes.logger.logger_types import LoggerType
-from models.rule_model import NodeVisualize, NodeTriggerOptions
+from typing import Any
+
+from classes.rules.rule_context import RuleContext, ActionOutcome
+from models.rule_model import NodeVisualize, NodeTriggerOptions, NodeActionOptions
 from models.ui_models import UiListItem
 
 
 class RuleBaseExecutor:
     node: NodeVisualize
-    ids: [int] = []
-    items: list[UiListItem] = []
+    context: RuleContext
+    ids: list[int]
+    items: list[UiListItem]
     key: str | None
 
-    def __init__(self, node: NodeVisualize):
+    def __init__(self, node: NodeVisualize, context: RuleContext | None = None):
         self.node = node
-        if isinstance(self.node.data.options, NodeTriggerOptions):
-            try:
-                self.key = self.node.data.flow.el.key
-                self.ids = self.node.data.options.ids
-                self.items = self.node.data.options.items
-            except Exception as e:
-                self.key = None
-                Logger.err('Key not assign to trigger', LoggerType.RULES)
+        self.context = context or RuleContext()
+        self.ids = []
+        self.items = []
+        self.key = None
+        try:
+            flow_el = node.data.flow.el if node.data and node.data.flow else None
+            self.key = flow_el.key if flow_el and flow_el.key else getattr(node, 'key', None)
+        except Exception:
+            self.key = getattr(node, 'key', None)
+
+        options = node.data.options if node.data else None
+        if isinstance(options, NodeTriggerOptions):
+            self.ids = options.ids or []
+            self.items = options.items or []
+
+    def action_data(self) -> dict[str, Any]:
+        options = self.node.data.options if self.node.data else None
+        if isinstance(options, NodeActionOptions):
+            return dict(options.action or {})
+        return {}
+
+    @staticmethod
+    def ok(data: Any = None, message: str | None = None) -> ActionOutcome:
+        return ActionOutcome(ok=True, message=message, data=data)
+
+    @staticmethod
+    def fail(message: str, data: Any = None) -> ActionOutcome:
+        return ActionOutcome(ok=False, message=message, data=data)

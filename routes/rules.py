@@ -15,10 +15,12 @@
 
 from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 
 from classes.auth.auth import Auth
 from classes.l10n.l10n import _
 from classes.rules.rule_conditions import RuleConditionsList, RuleConditionKey
+from classes.rules.rule_context import RuleContext
 from classes.rules.rule_executor import RuleExecutor
 from database.session import write_session
 from entities.camera import CameraEntity
@@ -130,8 +132,12 @@ def update_rule_graph(
     return rule
 
 
+class RuleTestRequest(BaseModel):
+    dry_run: bool = True
+
+
 def start_rule(rule: RuleModel):
-    rule_executor = RuleExecutor(rule, True)
+    rule_executor = RuleExecutor(rule, test=True, dry_run=False)
     rule_executor.execute()
 
 
@@ -143,13 +149,39 @@ def execute_rule(
     try:
         rule = RulesRepository.get_rule(rule_id)
         if rule:
-            RuleService.task_manager.submit(
-                func=start_rule,
-                rule=rule
-            )
+            if RuleService.task_manager:
+                RuleService.task_manager.submit(
+                    func=start_rule,
+                    rule=rule
+                )
+            else:
+                start_rule(rule)
             return rule
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@rules.post("/{rule_id}/test", response_model=RuleContext)
+def test_rule(
+        user: Annotated[UserResponseOut, Depends(Auth.get_current_active_user)],
+        rule_id: int,
+        body: RuleTestRequest | None = None,
+):
+    rule = RulesRepository.get_rule(rule_id)
+    if not rule:
+        raise HTTPException(status_code=404, detail=_("Rule not found"))
+    dry_run = True if body is None else body.dry_run
+    context = RuleContext(
+        rule_id=rule.id,
+        rule_name=rule.name,
+        dry_run=dry_run,
+    )
+    return RuleExecutor(
+        rule,
+        context=context,
+        test=True,
+        dry_run=dry_run,
+    ).execute()
 
 
 @rules.get("/nodes/{node_id}", response_model=RuleNodeModel)
@@ -271,6 +303,24 @@ def get_rules_condition_entities(
                     icon='mdi-harddisk'
                 ) for item in
                 res]
+        elif params.condition == RuleConditionKey.STATE_CAMERA_RECORDING:
+            items = CameraRepository.find_paginated(
+                session=sess,
+                page_params=params,
+                search_term=params.term,
+                search_fields=[
+                    CameraEntity.name,
+                    CameraEntity.ip
+                ]
+            )
+            res: list[CameraModelWithRelations] = items.items
+            final_items = [
+                UiListItem(
+                    id=item.id,
+                    name=item.name,
+                    description=item.ip,
+                    icon='mdi-record-rec'
+                ) for item in res]
 
         return PaginatedResponse(
             items=final_items,

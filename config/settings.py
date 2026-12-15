@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     DB_NAME: str = "app_db"
     APP_NAME: str = "UMNI Ecosystem"
     API_ROOT: str = "/api"
+    # Внешний адрес приложения для ссылок в уведомлениях и вебхуках
+    APP_PUBLIC_URL: str = ""
     LOG_LEVEL: str = 'DEBUG'
     LOG_DIR: str = 'logs'
     LOG_BATCH_SIZE: int = 50

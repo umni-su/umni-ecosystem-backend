@@ -17,35 +17,71 @@ from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from classes.rules.rule_base_executor import RuleBaseExecutor
 from models.notification_queue_model import NotificationQueueCreateModel
-from models.rule_model import NodeActionOptions, RuleModel
+from models.rule_model import NodeActionNotificationOptions
 from repositories.notification_queue_repository import NotificationQueueRepository
 from repositories.rules_repository import RulesRepository
 
 
 class ActionNotificationExecutor(RuleBaseExecutor):
-    subject: str = ''
-
-    message: str = ''
-
     def execute(self):
-        options = self.node.data.options
-        if isinstance(options, NodeActionOptions):
-            if isinstance(options.action.to, list):
-                for to in options.action.to:
-                    try:
-                        rule = RulesRepository.get_rule(self.node.rule_id)
-                        if rule:
-                            n = NotificationQueueCreateModel(
-                                notification_id=options.action.notification_id,
-                                to=to,
-                                subject=self._modify_subject(rule, options),
-                                message=options.action.message
-                            )
-                            noty = NotificationQueueRepository.create_queue_item(n)
-                            if isinstance(noty, NotificationQueueCreateModel):
-                                Logger.info(f"Successfully executed action : {noty.id}", LoggerType.RULES)
-                    except Exception as e:
-                        Logger.err(f"Failed to create notification queue item: {e}", LoggerType.RULES)
+        try:
+            action = NodeActionNotificationOptions.model_validate(self.action_data())
+        except Exception as e:
+            return self.fail(f"Invalid notification options: {e}")
 
-    def _modify_subject(self, rule: RuleModel, options: NodeActionOptions):
-        return f'[RULE: {rule.name}]\r\n{options.action.subject}'
+        if not action.notification_id:
+            return self.fail("Notification is not selected")
+
+        recipients = [to for to in (action.to or []) if to]
+        if not recipients:
+            return self.fail("Notification recipients are empty")
+
+        rule_name = self.context.rule_name
+        try:
+            rule = RulesRepository.get_rule(self.node.rule_id or self.context.rule_id)
+            if rule and rule.name:
+                rule_name = rule.name
+        except Exception:
+            pass
+
+        subject = self.context.render(action.subject or '') or ''
+        message = self.context.render(action.message or '') or ''
+        full_subject = f'[RULE: {rule_name}] {subject}'.strip()
+
+        queue_options = {
+            'execution_id': self.context.execution_id,
+            'rule_id': self.context.rule_id,
+            'attach': action.attach,
+            'event_id': self.context.latest_event_artifact().event_id
+            if self.context.latest_event_artifact() else None,
+            'artifacts': self.context.artifacts_payload() if action.attach != 'none' else [],
+        }
+
+        created = 0
+        errors = []
+        for to in recipients:
+            try:
+                item = NotificationQueueRepository.create_queue_item(
+                    NotificationQueueCreateModel(
+                        notification_id=action.notification_id,
+                        to=to,
+                        subject=full_subject,
+                        message=message,
+                        options=queue_options,
+                    )
+                )
+                if item is not None:
+                    created += 1
+                    Logger.info(f"Notification queued: {item.id}", LoggerType.RULES)
+                else:
+                    errors.append(to)
+            except Exception as e:
+                errors.append(to)
+                Logger.err(f"Failed to create notification queue item: {e}", LoggerType.RULES)
+
+        if created == 0:
+            return self.fail(f"Failed to queue notifications for: {', '.join(errors)}")
+        return self.ok(
+            data={'created': created, 'recipients': recipients},
+            message=f"Queued {created} notification(s)",
+        )

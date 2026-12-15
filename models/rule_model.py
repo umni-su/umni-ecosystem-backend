@@ -14,9 +14,9 @@
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 from enum import StrEnum
-from typing import Optional, List, Any, Union
+from typing import Optional, List, Any, Union, Literal
 
-from pydantic import BaseModel, Field, field_validator, ConfigDict, AnyHttpUrl
+from pydantic import BaseModel, Field, field_validator, model_validator, ConfigDict, AnyHttpUrl
 
 from classes.rules.rule_conditions import RuleComparison, RuleAvailability
 from models.ui_models import UiListItem
@@ -96,29 +96,80 @@ class RuleNodeConditionItem(BaseModel):
 class NodeTriggerOptions(BaseModel):
     ids: Optional[List[int]] = None
     items: list[UiListItem] | None = None
+    model_config = ConfigDict(extra="forbid")
 
 
 class NodeConditionOptions(BaseModel):
     conditions: Optional[List[RuleNodeConditionItem]] | None = None
+    model_config = ConfigDict(extra="forbid")
 
 
 class NodeActionWebhookOptions(BaseModel):
     url: str | None = None
+    method: str = 'POST'
+    headers: dict[str, str] = Field(default_factory=dict)
+    secret: str | None = None
+    body_mode: Literal['envelope', 'template'] = 'envelope'
+    body: str | None = None
+    timeout: int = Field(default=10, ge=1, le=60)
+    retries: int = Field(default=1, ge=0, le=5)
+    model_config = ConfigDict(extra="ignore")
 
 
 class NodeActionNotificationOptions(BaseModel):
-    notification_id: int
+    notification_id: int | None = None
     to: list[str] = Field(default_factory=list)
     subject: str | None = None
     message: str | None = None
-    model_config = ConfigDict(arbitrary_types_allowed=True)
+    attach: Literal['auto', 'none', 'link', 'file'] = 'auto'
+    model_config = ConfigDict(extra="ignore")
+
+
+class NodeActionSensorOperation(BaseModel):
+    sensor_id: int
+    op: Literal['set', 'toggle', 'on', 'off'] = 'set'
+    value: Any = None
+    model_config = ConfigDict(extra="ignore")
+
+
+class NodeActionDeviceOptions(BaseModel):
+    operations: list[NodeActionSensorOperation] = Field(default_factory=list)
+    model_config = ConfigDict(extra="ignore")
+
+
+class NodeActionCameraOperation(BaseModel):
+    op: Literal['screenshot', 'record'] = 'screenshot'
+    duration: int = Field(default=10, ge=1, le=3600)
+    model_config = ConfigDict(extra="ignore")
+
+
+class NodeActionCameraOptions(BaseModel):
+    cameras: list[int] = Field(default_factory=list)
+    operations: list[NodeActionCameraOperation] = Field(
+        default_factory=lambda: [NodeActionCameraOperation()]
+    )
+    model_config = ConfigDict(extra="ignore")
 
 
 class NodeActionOptions(BaseModel):
     """
-    Action universal model
+    Action universal model.
+
+    Содержимое `action` зависит от ключа ноды и валидируется конкретным
+    исполнителем через свою модель (NodeActionNotificationOptions, ...).
     """
-    action: NodeActionNotificationOptions | NodeActionWebhookOptions
+    action: dict[str, Any] = Field(default_factory=dict)
+    # Старый формат фронта: notification_id лежал на верхнем уровне options
+    notification_id: int | None = None
+    model_config = ConfigDict(extra="allow")
+
+    @model_validator(mode='after')
+    def normalize_legacy(self):
+        if not isinstance(self.action, dict):
+            self.action = {}
+        if self.notification_id is not None and 'notification_id' not in self.action:
+            self.action = {**self.action, 'notification_id': self.notification_id}
+        return self
 
 
 # class NodeOptions(BaseModel):
@@ -211,6 +262,32 @@ class NodeDataFlow(BaseModel):
 class NodeData(BaseModel):
     options: Optional[NodeTriggerOptions | NodeConditionOptions | NodeActionOptions] | None = None
     flow: NodeDataFlow
+
+    @model_validator(mode='before')
+    @classmethod
+    def parse_options_by_group(cls, value):
+        if not isinstance(value, dict):
+            return value
+        data = dict(value)
+        flow = data.get('flow') or {}
+        el = flow.get('el') if isinstance(flow, dict) else None
+        group = flow.get('group') if isinstance(flow, dict) else None
+        key = el.get('key') if isinstance(el, dict) else None
+        options = data.get('options')
+        if options is None:
+            options = {}
+        if isinstance(options, BaseModel):
+            return data
+        group = group or (el.get('type') if isinstance(el, dict) else None)
+        if group == 'actions' or (isinstance(key, str) and key.startswith('action.')):
+            data['options'] = NodeActionOptions.model_validate(options)
+        elif isinstance(key, str) and key == 'rule.condition':
+            data['options'] = NodeConditionOptions.model_validate(options)
+        elif group == 'triggers':
+            data['options'] = NodeTriggerOptions.model_validate(options)
+        else:
+            data['options'] = options
+        return data
 
 
 class NodeCreate(BaseModel):

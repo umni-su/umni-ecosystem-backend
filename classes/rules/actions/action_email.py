@@ -12,13 +12,11 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-from classes.logger.logger import Logger
-from classes.logger.logger_types import LoggerType
 from classes.rules.rule_base_executor import RuleBaseExecutor
 
 
 class ActionEmailExecutor(RuleBaseExecutor):
+    action_key = 'action.email'
+
     def execute(self):
-        Logger.info(f"Sending email - {self.node.data}", LoggerType.RULES)
-        # Реализация отправки email
-        # Например: self._email_service.send(...)
+        return self.fail("Action 'action.email' is deprecated, use 'action.notification'")

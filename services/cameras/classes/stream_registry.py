@@ -91,6 +91,11 @@ class StreamRegistry:
             return cls._streams.get(camera.id)
 
     @classmethod
+    def find_by_camera_id(cls, camera_id: int) -> Optional["CameraStream"]:
+        with cls._lock:
+            return cls._streams.get(camera_id)
+
+    @classmethod
     def get_all_streams(cls) -> List["CameraStream"]:
         with cls._lock:
             return list(cls._streams.values())

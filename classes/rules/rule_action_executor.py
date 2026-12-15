@@ -22,6 +22,7 @@ class RuleActionExecutor(RuleBaseExecutor):
     node: NodeVisualize
 
     def execute(self):
-        ActionExecutorFactory.execute_action(
-            node=self.node
+        return ActionExecutorFactory.execute_action(
+            node=self.node,
+            context=self.context,
         )
