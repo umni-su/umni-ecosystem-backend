@@ -128,9 +128,11 @@ class RuleTriggersStore:
                 return key
         return None
 
-    def find(self, key: RuleNodeTypeKeys) -> EntityIdsCollection:
+    def find(self, key: RuleNodeTypeKeys | str) -> EntityIdsCollection:
         """Возвращает коллекцию идентификаторов для ключа"""
-        return self._storage.get(key, EntityIdsCollection())
+        if not isinstance(key, RuleNodeTypeKeys):
+            key = self._get_key_enum(str(key))
+        return self._storage.get(key, EntityIdsCollection()) if key else EntityIdsCollection()
 
     def has(self, key: RuleNodeTypeKeys) -> bool:
         """Проверяет наличие ключа в хранилище"""

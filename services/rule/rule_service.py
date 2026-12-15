@@ -53,27 +53,30 @@ class RuleService(BaseService):
         exists = rules_triggers_store.find(key=trigger).exists(entity_id=trigger_entity_id)
         if exists:
             trigger_models = rules_triggers_store.find(key=trigger).find(entity_id=trigger_entity_id)
+            rules = []
             for model in trigger_models:
                 Logger.debug(
                     f"✅ Rule {model.rule_id} has entity {trigger_entity_id} with all ids: {model.ids}",
                     LoggerType.RULES
                 )
+                rule = RulesRepository.get_rule(model.rule_id)
+                if rule is None or not rule.enabled:
+                    continue
+                rules.append(rule)
 
-                # Проверяем, не выполняется ли правило уже
-                if self.execution_tracker.is_executing(model.rule_id):
+            # Правила с большим priority выполняются раньше
+            for rule in sorted(rules, key=lambda r: r.priority or 0, reverse=True):
+                if self.execution_tracker.is_executing(rule.id):
                     Logger.warn(
-                        f"⚠️ Rule {model.rule_id} is already executing, skipping",
+                        f"⚠️ Rule {rule.id} is already executing, skipping",
                         LoggerType.RULES
                     )
                     continue
-
-                rule = RulesRepository.get_rule(model.rule_id)
                 self._execute_rule_with_tracking(
                     rule,
                     trigger_entity_id,
                     **kwargs
                 )
-                break
 
     def run_execution_motion_start(self, event: CameraEventModel):
         self.run_execution_trigger(event.area_id, RuleNodeTypeKeys.MOTION_START)
@@ -131,20 +134,11 @@ class RuleService(BaseService):
             self.execution_tracker.mark_completed(rule.id)
 
     def run(self):
-        with write_session() as session:
-            orm_triggers: list[RuleNode] = session.exec(
-                select(RuleNode).where(RuleNode.type == RuleNodeTypes.TRIGGER.value)
-            ).all()
-            triggers = [
-                NodeVisualize.model_validate(
-                    t.to_dict()
-                ) for t in orm_triggers
-            ]
-            rules_triggers_store.reread(triggers)
+        RulesRepository.reindex_triggers()
 
         event_bus.subscribe(EventType.MOTION_START, self.run_execution_motion_start)
         event_bus.subscribe(EventType.MOTION_END, self.run_execution_motion_end)
         event_bus.subscribe(EventType.DEVICE_CHANGE_STATE, self.run_device_change_state)
         event_bus.subscribe(EventType.SENSOR_CHANGE_STATE, self.run_sensor_change_state)
 
-        RuleService.task_manager = TaskManager(max_workers=2)
+        RuleService.task_manager = TaskManager(max_workers=4)

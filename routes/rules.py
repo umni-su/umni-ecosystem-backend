@@ -34,7 +34,8 @@ from models.rule_model import (
     RuleCreate,
     RuleGraphUpdate,
     RuleModel,
-    RuleNodeModel
+    RuleNodeModel,
+    RuleUpdate,
 )
 from models.sensor_model import SensorModelWithDevice
 from models.storage_model import StorageModel
@@ -107,6 +108,15 @@ def delete_rule(
 ):
     RulesRepository.delete_rule(rule_id)
     return SuccessResponse(success=True, message=_("Rule deleted"))
+
+
+@rules.patch("/{rule_id}", response_model=RuleModel)
+def update_rule(
+        user: Annotated[UserResponseOut, Depends(Auth.get_current_active_user)],
+        rule_id: int,
+        rule_data: RuleUpdate,
+):
+    return RulesRepository.update_rule(rule_id, rule_data)
 
 
 @rules.put("/{rule_id}/graph", response_model=RuleModel)

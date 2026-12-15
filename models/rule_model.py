@@ -61,7 +61,7 @@ class RuleNodeTypeKeys(StrEnum):
     ACTION_WEBHOOK = 'action.webhook'
     ACTION_SCREENSHOT = 'action.camera.screenshot'
     ACTION_RECORD_START = 'action.record.start'
-    ACTION_RECORD_END = 'action.record.start'
+    ACTION_RECORD_END = 'action.record.end'
 
 
 class NodeConditionActionAvailable(BaseModel):

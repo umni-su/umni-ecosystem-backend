@@ -34,8 +34,8 @@ from models.rule_model import (
     RuleNodeTypeKeys,
     RuleNodeData, NodePosition,
     RuleGraphUpdate,
-    RuleEntityType,
     RuleNodeFlow,
+    RuleUpdate,
     RuleNodeEl,
     RuleNodeModel,
     RuleModel,
@@ -86,7 +86,34 @@ class RulesRepository(BaseRepository):
                 Logger.err(str(e), LoggerType.APP)
 
     @classmethod
+    def reindex_triggers(cls, session=None) -> None:
+        """Перечитывает индекс триггеров только по включённым правилам."""
+        def _load(sess):
+            orm_triggers: list[RuleNode] = sess.exec(
+                select(RuleNode)
+                .join(RuleEntity, RuleNode.rule_id == RuleEntity.id)
+                .where(
+                    RuleNode.type == RuleNodeTypes.TRIGGER.value,
+                    RuleEntity.enabled == True,  # noqa: E712
+                )
+            ).all()
+            return [
+                NodeVisualize.model_validate(t.to_dict())
+                for t in orm_triggers
+            ]
+
+        try:
+            if session is not None:
+                rules_triggers_store.reread(_load(session))
+            else:
+                with read_session() as sess:
+                    rules_triggers_store.reread(_load(sess))
+        except Exception as e:
+            Logger.err(f"Failed to reindex rule triggers: {e}", LoggerType.APP)
+
+    @classmethod
     def delete_rule(cls, rule_id: int) -> bool:
+        deleted = False
         with write_session() as sess:
             try:
                 sess.exec(delete(RuleEdge).where(col(RuleEdge.rule_id) == rule_id))
@@ -95,10 +122,13 @@ class RulesRepository(BaseRepository):
                 if not rule:
                     raise HTTPException(status_code=404, detail=_("Rule not found"))
                 sess.delete(rule)
-                return True
+                deleted = True
             except Exception as e:
                 Logger.err(str(e), LoggerType.APP)
                 return False
+        if deleted:
+            cls.reindex_triggers()
+        return deleted
 
     @classmethod
     def add_rule(cls, rule_data: RuleCreate):
@@ -106,7 +136,6 @@ class RulesRepository(BaseRepository):
             try:
                 db_rule = RuleEntity.model_validate(rule_data)
                 sess.add(db_rule)
-                ### sess.commit()
                 # Добавляем стартовый узел
                 start_node = RuleNode(
                     id=time.time(),
@@ -127,7 +156,6 @@ class RulesRepository(BaseRepository):
                     ).model_dump()
                 )
                 sess.add(start_node)
-                ### sess.commit()
 
                 return RuleModel.model_validate(
                     db_rule.to_dict(
@@ -136,6 +164,22 @@ class RulesRepository(BaseRepository):
                 )
             except Exception as e:
                 Logger.err(str(e), LoggerType.APP)
+
+    @classmethod
+    def update_rule(cls, rule_id: int, rule_data: RuleUpdate):
+        """Обновляет метаданные правила (name/description/enabled/priority)."""
+        with write_session() as sess:
+            rule = sess.get(RuleEntity, rule_id)
+            if not rule:
+                raise HTTPException(status_code=404, detail=_("Rule not found"))
+            for field in rule_data.model_fields_set:
+                setattr(rule, field, getattr(rule_data, field))
+            sess.add(rule)
+            result = RuleModel.model_validate(
+                rule.to_dict(include_relationships=True)
+            )
+        cls.reindex_triggers()
+        return result
 
     @classmethod
     def update_rule_graph(
@@ -152,24 +196,6 @@ class RulesRepository(BaseRepository):
                 # Добавляем новые узлы
                 for node in graph_data.nodes:
                     node_data = NodeDataWithList(**node.data.model_dump())
-
-                    # Определяем entity_type и entity_id
-                    entity_type, entity_id = None, None
-                    if node.type == RuleNodeTypes.ENTITY:
-                        if node_data.flow.el.key in (
-                                RuleNodeTypeKeys.DEVICES_CHANGES
-                        ):
-                            entity_type = RuleEntityType.DEVICE
-                        elif node_data.flow.el.key in (
-                                RuleNodeTypeKeys.MOTION_END,
-                                RuleNodeTypeKeys.MOTION_START
-                        ):
-                            entity_type = RuleEntityType.CAMERA
-                        elif node_data.flow.el.key in (
-                                RuleNodeTypeKeys.SENSORS_CHANGES
-                        ):
-                            entity_type = RuleEntityType.SENSOR
-                        entity_id = node_data.options.get("entity_id")
                     db_node = RuleNode(
                         id=node.id,
                         type=node.type,
@@ -177,8 +203,6 @@ class RulesRepository(BaseRepository):
                         rule_id=rule_id,
                         data=node_data.model_dump(),
                         key=node_data.flow.el.key,
-                        entity_id=entity_id,
-                        entity_type=entity_type
                     )
                     session.add(db_node)
                 session.flush()
@@ -195,24 +219,16 @@ class RulesRepository(BaseRepository):
                     )
                     session.add(db_edge)
                 rule = session.get(RuleEntity, rule_id)
-
-                orm_triggers: list[RuleNode] = session.exec(
-                    select(RuleNode).where(RuleNode.type == RuleNodeTypes.TRIGGER.value)
-                ).all()
-                triggers = [
-                    NodeVisualize.model_validate(
-                        t.to_dict()
-                    ) for t in orm_triggers
-                ]
-                rules_triggers_store.reread(triggers)
-
-                return RuleModel.model_validate(
+                result = RuleModel.model_validate(
                     rule.to_dict(
                         include_relationships=True
                     )
                 )
             except Exception as e:
                 Logger.err(str(e), LoggerType.APP)
+                return None
+        cls.reindex_triggers()
+        return result
 
     @classmethod
     def get_node(cls, node_id: str):
