@@ -31,7 +31,7 @@ class DeviceModelWithNetif(DeviceModel):
 
 
 class DeviceModelWithPlugin(DeviceModel):
-    plugin: Optional[PluginModelDevice]
+    plugin: Optional[PluginModelDevice] = None
 
 
 class DeviceModelWithRelations(DeviceModelWithSensors, DeviceModelWithNetif, DeviceModelWithPlugin):

@@ -243,13 +243,23 @@ class RulesRepository(BaseRepository):
             except Exception as e:
                 Logger.err(str(e), LoggerType.APP)
 
+    @staticmethod
+    def _empty_paginated(params: PageParams) -> PaginatedResponse:
+        return PaginatedResponse(
+            items=[],
+            total=0,
+            page=params.page,
+            size=params.size,
+            pages=0,
+        )
+
     @classmethod
     def get_node_entities_by_trigger(cls, trigger: str | None, params: PageParams):
         with read_session() as sess:
             try:
                 if trigger is None:
-                    return []
-                res = []
+                    return cls._empty_paginated(params)
+                res = None
                 _items = []
                 trigger = RuleNodeTypeKeys(trigger)
                 if trigger in (
@@ -325,6 +335,8 @@ class RulesRepository(BaseRepository):
                             )
                         )
 
+                if res is None:
+                    return cls._empty_paginated(params)
                 return PaginatedResponse(
                     items=_items,
                     total=res.total,
@@ -334,6 +346,7 @@ class RulesRepository(BaseRepository):
                 )
             except Exception as e:
                 Logger.err(str(e), LoggerType.APP)
+                return cls._empty_paginated(params)
 
     @classmethod
     def get_node_entities_by_node(cls, node_id: str):
