@@ -4,9 +4,21 @@ Backend for the UMNI smart-home ecosystem. FastAPI + SQLModel + PostgreSQL, flat
 module layout at the repo root (not a Python package). Russian is used in code
 comments and docs.
 
+## Code style
+
+The project idea is simple, accessible, smart — keep the code the same way.
+
+- Пиши минимально достаточный код. Лучше меньше строк, но без потери читаемости.
+- Не повторяй себя: общий сценарий — одна функция/таблица/модель, а не копипаста.
+- Не добавляй абстракции и настройки «на будущее». Сначала переиспользуй то, что
+  уже есть в проекте.
+- Следуй стилю соседнего кода, не переписывай рабочие участки без причины.
+- Приватные данные (токены, пароли, реальные IP, ключи) не попадают в код,
+  документацию, примеры и коммиты — только плейсхолдеры.
+
 ## Running and checks
 
-Use the project virtualenv (`.venv`, **Python 3.11**). A bare `python` on PATH can
+Use the project virtualenv (`.venv`, **Python 3.13**). A bare `python` on PATH can
 resolve to a different interpreter with an incompatible dependency set, so call the
 venv explicitly:
 
@@ -153,7 +165,7 @@ pybabel update -i l10n/templates/messages.pot -d l10n
 
 ## Deploy
 
-The Docker image is `python:3.11-slim`, runs `uvicorn main:app` on 8000 and probes
+The Docker image is `python:3.13-slim`, runs `uvicorn main:app` on 8000 and probes
 `GET /health`, which also reports the stream registry state — keep that route
 working or the container gets killed as unhealthy. Published from CI on `v*` tags
 only. The Windows single-file build via Nuitka is documented in `README.md`.

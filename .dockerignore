@@ -23,6 +23,8 @@ NOTICE
 
 # Environment & secrets
 .env
+**/.env
+env_config/.env
 env_config/.env.template
 .ecosystem.key
 *.key
