@@ -29,6 +29,7 @@ from classes.rules.rule_execution_tracker import RuleExecutionTracker
 from classes.rules.rule_executor import RuleExecutor
 from classes.rules.rules_store import rules_triggers_store
 from classes.thread.task_manager import TaskManager
+from entities.enums.camera_record_type_enum import CameraRecordTypeEnum
 from models.camera_event_model import CameraEventModel
 from models.device_model_relations import DeviceModelWithRelations
 from models.rule_model import RuleModel, RuleNodeTypeKeys
@@ -83,7 +84,15 @@ class RuleService(BaseService):
                 media_url=public_media_url(event_model.id, "screenshot"),
             )
         )
-        if event_model.recording is not None or event_model.type is not None:
+        try:
+            event_type = CameraRecordTypeEnum(event_model.type) if event_model.type is not None else None
+        except ValueError:
+            event_type = None
+        has_recording = event_model.recording is not None or event_type in (
+            CameraRecordTypeEnum.DETECTION_VIDEO,
+            CameraRecordTypeEnum.VIDEO,
+        )
+        if has_recording:
             record_path = event_model.recording.path if event_model.recording else None
             pending = bool(event_model.recording and not record_path and event_model.end is None)
             artifacts.append(
