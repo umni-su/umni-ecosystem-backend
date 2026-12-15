@@ -1356,3 +1356,39 @@ msgstr "Переменные зависят от триггера: переме�
 
 msgid "Recording in progress"
 msgstr "Идёт запись"
+
+msgid "Execution history"
+msgstr "История выполнений"
+
+msgid "Manual test"
+msgstr "Ручная проверка"
+
+msgid "Test run"
+msgstr "Тест"
+
+msgid "Results"
+msgstr "Результаты"
+
+msgid "Skipped (dry run)"
+msgstr "Пропущено (тест)"
+
+msgid "Event links"
+msgstr "Ссылки на события"
+
+msgid "No executions yet"
+msgstr "Пока нет срабатываний"
+
+msgid "Failed"
+msgstr "Ошибка"
+
+msgid "Running"
+msgstr "Выполняется"
+
+msgid "Refresh"
+msgstr "Обновить"
+
+msgid "ms"
+msgstr "мс"
+
+msgid "Recording"
+msgstr "Запись"

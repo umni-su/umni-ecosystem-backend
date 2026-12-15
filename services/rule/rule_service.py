@@ -35,6 +35,7 @@ from models.device_model_relations import DeviceModelWithRelations
 from models.rule_model import RuleModel, RuleNodeTypeKeys
 from models.sensor_model import SensorModelWithDevice
 from repositories.camera_events_repository import CameraEventsRepository
+from repositories.rule_execution_repository import RuleExecutionRepository
 from repositories.rules_repository import RulesRepository
 from services.base_service import BaseService
 
@@ -242,6 +243,7 @@ class RuleService(BaseService):
             artifacts=artifacts or [],
         )
 
+        RuleExecutionRepository.start_context(context)
         try:
             if RuleService.task_manager:
                 RuleService.task_manager.submit(
@@ -254,6 +256,7 @@ class RuleService(BaseService):
         except Exception as e:
             self.execution_tracker.mark_completed(rule.id)
             Logger.err(f"Failed to schedule rule {rule.id}: {e}", LoggerType.RULES)
+            RuleExecutionRepository.finish_context(context, error=str(e))
 
     @staticmethod
     def _trigger_entity_type(trigger: RuleNodeTypeKeys | None) -> str | None:
@@ -267,15 +270,24 @@ class RuleService(BaseService):
 
     def _execute_rule(self, rule: RuleModel, context: RuleContext):
         """Внутренний метод выполнения правила"""
+        error = None
         try:
             RuleExecutor(rule, context=context).execute()
         except Exception as e:
+            error = str(e)
             Logger.err(f"Rule {rule.id} execution failed: {e}", LoggerType.RULES)
         finally:
+            RuleExecutionRepository.finish_context(context, error=error)
             self.execution_tracker.mark_completed(rule.id)
 
     def run(self):
         RulesRepository.reindex_triggers()
+        try:
+            cleaned = RuleExecutionRepository.cleanup_old(30)
+            if cleaned:
+                Logger.debug(f"Removed {cleaned} old rule executions", LoggerType.RULES)
+        except Exception as e:
+            Logger.err(f"Rule execution cleanup failed: {e}", LoggerType.RULES)
 
         event_bus.subscribe(EventType.MOTION_START, self.run_execution_motion_start)
         event_bus.subscribe(EventType.MOTION_END, self.run_execution_motion_end)

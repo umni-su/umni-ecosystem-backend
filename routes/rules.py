@@ -14,7 +14,7 @@
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from classes.auth.auth import Auth
@@ -32,6 +32,7 @@ from models.camera_model import CameraModelWithRelations
 from models.device_model_relations import DeviceModelWithRelations
 from models.pagination_model import PaginatedResponse, PageParams
 from models.rule_condition_models import RuleConditionEntitiesParams
+from models.rule_execution_model import RuleExecutionModel
 from models.rule_model import (
     RuleCreate,
     RuleGraphUpdate,
@@ -44,6 +45,7 @@ from models.storage_model import StorageModel
 from models.ui_models import UiListItem, UiListItemParent
 from repositories.camera_repository import CameraRepository
 from repositories.device_repository import DeviceRepository
+from repositories.rule_execution_repository import RuleExecutionRepository
 from repositories.rules_repository import RulesRepository
 from repositories.sensor_repository import SensorRepository
 from repositories.storage_repository import StorageRepository
@@ -176,12 +178,38 @@ def test_rule(
         rule_name=rule.name,
         dry_run=dry_run,
     )
-    return RuleExecutor(
-        rule,
-        context=context,
-        test=True,
+    RuleExecutionRepository.start_context(context)
+    error = None
+    try:
+        return RuleExecutor(
+            rule,
+            context=context,
+            test=True,
+            dry_run=dry_run,
+        ).execute()
+    except Exception as e:
+        error = str(e)
+        raise HTTPException(status_code=400, detail=error)
+    finally:
+        RuleExecutionRepository.finish_context(context, error=error)
+
+
+@rules.get("/{rule_id}/executions", response_model=list[RuleExecutionModel])
+def get_rule_executions(
+        user: Annotated[UserResponseOut, Depends(Auth.get_current_active_user)],
+        rule_id: int,
+        limit: int = Query(default=50, ge=1, le=200),
+        offset: int = Query(default=0, ge=0),
+        status: str | None = None,
+        dry_run: bool | None = None,
+):
+    return RuleExecutionRepository.list_by_rule(
+        rule_id=rule_id,
+        limit=limit,
+        offset=offset,
+        status=status,
         dry_run=dry_run,
-    ).execute()
+    )
 
 
 @rules.get("/nodes/{node_id}", response_model=RuleNodeModel)

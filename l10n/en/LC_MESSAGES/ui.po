@@ -1157,3 +1157,39 @@ msgstr "Variables depend on the trigger: sensor and device variables are availab
 
 msgid "Recording in progress"
 msgstr "Recording in progress"
+
+msgid "Execution history"
+msgstr "Execution history"
+
+msgid "Manual test"
+msgstr "Manual test"
+
+msgid "Test run"
+msgstr "Test run"
+
+msgid "Results"
+msgstr "Results"
+
+msgid "Skipped (dry run)"
+msgstr "Skipped (dry run)"
+
+msgid "Event links"
+msgstr "Event links"
+
+msgid "No executions yet"
+msgstr "No executions yet"
+
+msgid "Failed"
+msgstr "Failed"
+
+msgid "Running"
+msgstr "Running"
+
+msgid "Refresh"
+msgstr "Refresh"
+
+msgid "ms"
+msgstr "ms"
+
+msgid "Recording"
+msgstr "Recording"

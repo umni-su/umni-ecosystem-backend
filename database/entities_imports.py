@@ -31,6 +31,7 @@ from entities.widget_item import WidgetItemEntity
 from entities.location import LocationEntity
 from entities.notification import NotificationEntity
 from entities.rule_entity import RuleEntity, RuleNode, RuleEdge
+from entities.rule_execution import RuleExecutionEntity
 from entities.notification_queue import NotificationQueueEntity
 from entities.plugin_entity import PluginEntity
 from entities.log_entry import LogEntity
