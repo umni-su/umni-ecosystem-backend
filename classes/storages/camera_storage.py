@@ -108,6 +108,12 @@ class CameraStorage(StorageBase):
         return cls._save_camera_image(path, frame, prefix)
 
     @classmethod
+    def take_rule_screenshot(cls, camera: "CameraModelWithRelations", frame: cv2.Mat | ndarray | None = None,
+                             prefix: str = None):
+        path = cls.screenshots_rules_path(camera)
+        return cls._save_camera_image(path, frame, prefix)
+
+    @classmethod
     def _save_camera_image(cls, path: str, frame: cv2.Mat | ndarray | None = None, prefix: str = None):
 
         if prefix:
@@ -186,4 +192,20 @@ class CameraStorage(StorageBase):
             cls.camera_path(camera),
             'screenshots',
             'motions'
+        )
+
+    @classmethod
+    def video_rules_path(cls, camera: "CameraModelWithRelations"):
+        return os.path.join(
+            cls.camera_path(camera),
+            'recordings',
+            'rules'
+        )
+
+    @classmethod
+    def screenshots_rules_path(cls, camera: "CameraModelWithRelations"):
+        return os.path.join(
+            cls.camera_path(camera),
+            'screenshots',
+            'rules'
         )

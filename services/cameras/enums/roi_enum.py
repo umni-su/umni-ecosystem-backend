@@ -23,3 +23,5 @@ class ROIEventType(Enum):
     ROI_DETECT_END = 4
     STATIC_VIDEO = 5
     STATIC_SCREENSHOT = 6
+    RULE_SCREENSHOT = 7
+    RULE_RECORD = 8

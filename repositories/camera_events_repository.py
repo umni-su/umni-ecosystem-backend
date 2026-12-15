@@ -111,6 +111,127 @@ class CameraEventsRepository(BaseRepository):
                 Logger.err(f'Error update end for permanent event #ID{event_id}: {e}', LoggerType.APP)
 
     @classmethod
+    def add_rule_screenshot_event(
+            cls,
+            camera_id: int,
+            resized_path: str,
+            original_path: str,
+            start: datetime | None = None,
+    ) -> CameraEventModel | None:
+        with write_session() as session:
+            try:
+                now = start or datetime.now()
+                event = CameraEventEntity(
+                    camera_id=camera_id,
+                    resized=resized_path,
+                    original=original_path,
+                    type=CameraRecordTypeEnum.DETECTION_SCREENSHOTS.value,
+                    action=ROIEventType.RULE_SCREENSHOT.value,
+                    start=now,
+                    end=now,
+                    duration=0,
+                )
+                session.add(event)
+                session.flush()
+                return CameraEventModel.model_validate(
+                    event.to_dict(include_relationships=True)
+                )
+            except Exception as e:
+                Logger.err(f"Error adding rule screenshot event: {e}", LoggerType.APP)
+
+    @classmethod
+    def start_rule_recording_event(
+            cls,
+            camera_id: int,
+            resized_path: str,
+            original_path: str,
+            start: datetime | None = None,
+    ) -> CameraEventModel | None:
+        with write_session() as session:
+            try:
+                now = start or datetime.now()
+                event = CameraEventEntity(
+                    camera_id=camera_id,
+                    resized=resized_path,
+                    original=original_path,
+                    type=CameraRecordTypeEnum.DETECTION_VIDEO.value,
+                    action=ROIEventType.RULE_RECORD.value,
+                    start=now,
+                )
+                record = CameraRecordingEntity(
+                    camera_id=camera_id,
+                    start=now,
+                )
+                event.recording = record
+                session.add(event)
+                session.flush()
+                return CameraEventModel.model_validate(
+                    event.to_dict(include_relationships=True)
+                )
+            except Exception as e:
+                Logger.err(f"Error starting rule recording event: {e}", LoggerType.APP)
+
+    @classmethod
+    def update_recording_path(cls, recording_id: int, path: str | None):
+        if not path:
+            return
+        with write_session() as session:
+            try:
+                record = session.get(CameraRecordingEntity, recording_id)
+                if record is not None:
+                    record.path = path
+                    session.add(record)
+            except Exception as e:
+                Logger.err(f"Error updating recording path: {e}", LoggerType.APP)
+
+    @classmethod
+    def finish_rule_recording(
+            cls,
+            event_id: int,
+            recording_id: int,
+            path: str | None,
+            end: datetime | None = None,
+    ):
+        with write_session() as session:
+            try:
+                now = end or datetime.now()
+                event = session.get(CameraEventEntity, event_id)
+                record = session.get(CameraRecordingEntity, recording_id)
+                if event is not None:
+                    event.end = now
+                    event.duration = (now - event.start).total_seconds() if event.start else 0
+                    session.add(event)
+                if record is not None:
+                    record.end = now
+                    record.duration = (now - record.start).total_seconds() if record.start else 0
+                    if path:
+                        record.path = path
+                    session.add(record)
+            except Exception as e:
+                Logger.err(f"Error finishing rule recording: {e}", LoggerType.APP)
+
+    @classmethod
+    def get_active_event_for_camera(cls, camera_id: int) -> CameraEventModel | None:
+        with read_session() as session:
+            try:
+                event = session.exec(
+                    select(CameraEventEntity)
+                    .where(
+                        CameraEventEntity.camera_id == camera_id,
+                        CameraEventEntity.end.is_(None),
+                    )
+                    .order_by(CameraEventEntity.start.desc())
+                ).first()
+                if event is None:
+                    return None
+                return CameraEventModel.model_validate(
+                    event.to_dict(include_relationships=True)
+                )
+            except Exception as e:
+                Logger.err(f"Error getting active event for camera {camera_id}: {e}", LoggerType.APP)
+                return None
+
+    @classmethod
     def update_event_end(cls, event: CameraEventEntity):
         with write_session() as sess:
             try:

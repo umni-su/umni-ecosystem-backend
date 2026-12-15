@@ -178,6 +178,14 @@ class CameraNotifier:
         Args:
             event (ROIDetectionEvent): Событие обнаружения движения
         """
+        # Если идёт запись по правилу автоматизации, не создаём отдельное
+        # событие/запись детекции движения.
+        if stream is not None and stream.is_rule_recording_active():
+            Logger.debug(
+                f"[{event.camera.name}] Rule recording is active, motion event skipped",
+                LoggerType.CAMERAS,
+            )
+            return
         with write_session() as sess:
             # camera = sess.get(CameraEntity, event.camera.id)
             area = sess.get(CameraAreaEntity, event.roi.id)

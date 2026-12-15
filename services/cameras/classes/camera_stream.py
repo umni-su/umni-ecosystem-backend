@@ -139,6 +139,9 @@ class CameraStream:
         self.permanent_event: Optional["CameraEventModel"] = None
 
         self._container_lock = threading.RLock()
+        self._frame_lock = threading.RLock()
+        self._rule_record_lock = threading.RLock()
+        self._rule_recording: Optional[dict] = None
 
         # WebRTC: раздача A/V кадров зрителям (создаётся в set_camera)
         self.media_hub: Optional[CameraMediaHub] = None
@@ -175,6 +178,10 @@ class CameraStream:
         CameraNotifier.handle_motion_end(event, self)
 
     def handle_recording_start(self, event: "ROIRecordEvent"):
+        if self.is_rule_recording_active():
+            Logger.debug(f"[{self.camera.name}] Rule recording is active, skip detection recording start",
+                         LoggerType.CAMERAS)
+            return
         self.write = True
         CameraNotifier.handle_recording_start(event, self)
 
@@ -265,9 +272,122 @@ class CameraStream:
 
     def get_current_frame(self) -> np.ndarray:
         """Безопасно возвращает текущий кадр"""
-        if self.resized is not None and self.opened:
-            return self.resized.copy()  # Делаем копию для потокобезопасности
+        with self._frame_lock:
+            if self.resized is not None and self.opened:
+                return self.resized.copy()
         return self.get_no_signal_frame()
+
+    def has_live_frame(self) -> bool:
+        now = time.time()
+        return (
+            self.opened
+            and not self._stop_requested
+            and self.last_frame_time > 0
+            and now - self.last_frame_time <= self.heartbeat_timeout
+        )
+
+    def get_snapshot(self) -> Optional[np.ndarray]:
+        """Копия последнего оригинального кадра (или resized), None если кадра нет."""
+        with self._frame_lock:
+            if self.original is not None:
+                return self.original.copy()
+            if self.resized is not None:
+                return self.resized.copy()
+        return None
+
+    def is_rule_recording_active(self) -> bool:
+        with self._rule_record_lock:
+            return self._rule_recording is not None
+
+    def reserve_rule_recording(self, duration: float, create_callback):
+        """Зарезервировать запись по действию правила.
+
+        Если поток уже пишет (постоянная/детекционная запись) — возвращаем
+        attached=True, запись не трогаем. Иначе создаём событие/запись через
+        callback и запускаем контейнер из потока loop_frames.
+        """
+        with self._rule_record_lock:
+            if (self.write or self.permanent_event is not None
+                    or self._rule_recording is not None):
+                return {
+                    'attached': True,
+                    'output_file': self.output_file,
+                }
+            event_model = create_callback()
+            if event_model is None or event_model.recording is None:
+                return {'attached': False, 'error': 'Failed to create recording event'}
+            self._rule_recording = {
+                'event_id': event_model.id,
+                'recording_id': event_model.recording.id,
+                'deadline': time.time() + max(1.0, float(duration)),
+                'started': False,
+                'path': None,
+                'done': False,
+            }
+            return {
+                'attached': False,
+                'event_id': event_model.id,
+                'recording_id': event_model.recording.id,
+                'pending': True,
+            }
+
+    def _rule_recording_tick(self):
+        with self._rule_record_lock:
+            rec = self._rule_recording
+        if rec is None:
+            return
+
+        if not rec['started']:
+            if self.output_container is None and not self.write:
+                if not self.create_output_container(CameraStorage.video_rules_path(self.camera)):
+                    self._complete_rule_recording(rec, None)
+                    return
+                self.write = True
+                with self._rule_record_lock:
+                    rec['started'] = True
+                    rec['path'] = self.output_file
+                CameraEventsRepository.update_recording_path(rec['recording_id'], self.output_file)
+                Logger.debug(f"[{self.camera.name}] Rule recording started: {self.output_file}", LoggerType.CAMERAS)
+            elif self.output_container is not None:
+                with self._rule_record_lock:
+                    rec['started'] = True
+                    rec['path'] = self.output_file
+            return
+
+        if self.output_container is None:
+            self.write = False
+            self._complete_rule_recording(rec, rec.get('path'))
+            return
+
+        if time.time() >= rec['deadline']:
+            path = rec.get('path') or self.output_file
+            self.write = False
+            self.destroy_output_container()
+            self._complete_rule_recording(rec, path)
+
+    def _complete_rule_recording(self, rec: dict, path: Optional[str]):
+        with self._rule_record_lock:
+            if rec.get('done') or self._rule_recording is not rec:
+                return
+            rec['done'] = True
+            self._rule_recording = None
+        CameraEventsRepository.finish_rule_recording(
+            event_id=rec['event_id'],
+            recording_id=rec['recording_id'],
+            path=path,
+            end=datetime.now(),
+        )
+        Logger.debug(f"[{self.camera.name}] Rule recording finished: {path}", LoggerType.CAMERAS)
+
+    def _finalize_rule_recording_on_stop(self):
+        with self._rule_record_lock:
+            rec = self._rule_recording
+        if rec is None:
+            return
+        path = rec.get('path') or self.output_file
+        self.write = False
+        self.destroy_output_container()
+        self._complete_rule_recording(rec, path)
 
     def _publish_video_frame(self, frame: av.VideoFrame) -> None:
         """Публикует декодированный видео-кадр WebRTC-зрителям (если они есть)."""
@@ -729,8 +849,11 @@ class CameraStream:
                             # каждому кадру при live-просмотре: детекция и так
                             # вызывается не чаще раза в self.silence_pause.
                             if record_start or cover_due or detection_due:
-                                self.original = frame.to_ndarray(format='bgr24')
-                                self.resized = imutils.resize(self.original, width=640)
+                                original = frame.to_ndarray(format='bgr24')
+                                resized = imutils.resize(original, width=640)
+                                with self._frame_lock:
+                                    self.original = original
+                                    self.resized = resized
 
                             # Start permanent record or permanent screenshots
                             if record_start:
@@ -762,6 +885,12 @@ class CameraStream:
                             if cover_due:
                                 CameraStorage.upload_cover(self.camera, self.original)
                                 self.screen_timer = now
+
+                            # Rule action recording (clip)
+                            try:
+                                self._rule_recording_tick()
+                            except Exception as e:
+                                Logger.err(f"[{self.camera.name}] Rule recording tick failed: {e}", LoggerType.CAMERAS)
 
                             # Write frames to output container if needed
                             with self._container_lock:
@@ -804,6 +933,10 @@ class CameraStream:
                     self.need_restart = True
                     self.capture_error = True
                     self._wait_or_stop(5)
+        try:
+            self._finalize_rule_recording_on_stop()
+        except Exception as e:
+            Logger.debug(f"[{self.camera.name}] Error finalizing rule recording: {e}", LoggerType.CAMERAS)
         self.destroy_output_container()
         self.stop_input_container()
         self.output_container = None
