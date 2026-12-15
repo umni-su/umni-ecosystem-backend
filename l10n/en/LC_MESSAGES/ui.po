@@ -1011,3 +1011,17 @@ msgstr "Zoom in"
 msgid "Zoom out"
 msgstr "Zoom out"
 
+msgid "All"
+msgstr "All"
+
+msgid "Integration"
+msgstr "Integration"
+
+msgid "Reset filters"
+msgstr "Reset filters"
+
+msgid "Shown {shown} of {total}"
+msgstr "Shown {shown} of {total}"
+
+msgid "No results"
+msgstr "No results"

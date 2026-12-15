@@ -1216,3 +1216,14 @@ msgstr "Приблизить"
 msgid "Zoom out"
 msgstr "Отдалить"
 
+msgid "All"
+msgstr "Все"
+
+msgid "Integration"
+msgstr "Интеграция"
+
+msgid "Reset filters"
+msgstr "Сбросить фильтры"
+
+msgid "Shown {shown} of {total}"
+msgstr "Показано {shown} из {total}"
