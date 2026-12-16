@@ -31,7 +31,8 @@ from classes.rules.rules_store import rules_triggers_store
 from classes.thread.task_manager import TaskManager
 from entities.enums.camera_record_type_enum import CameraRecordTypeEnum
 from models.camera_event_model import CameraEventModel
-from models.device_model_relations import DeviceModelWithRelations
+from models.camera_model import CameraModelWithRelations
+from models.device_model import DeviceModel
 from models.rule_model import RuleModel, RuleNodeTypeKeys
 from models.sensor_model import SensorModelWithDevice
 from repositories.camera_events_repository import CameraEventsRepository
@@ -198,6 +199,60 @@ class RuleService(BaseService):
         except Exception:
             return event
 
+    @staticmethod
+    def _device_variables(device: DeviceModel) -> dict[str, Any]:
+        return {
+            "device.id": device.id,
+            "device.name": device.name,
+            "device.title": device.title,
+            "device.description": device.description,
+            "device.external_id": device.external_id,
+            "device.online": device.online,
+            "trigger.value": device.online,
+        }
+
+    @staticmethod
+    def _camera_variables(camera: CameraModelWithRelations) -> dict[str, Any]:
+        return {
+            "camera.id": camera.id,
+            "camera.name": camera.name,
+            "camera.online": camera.online,
+            "camera.ip": camera.ip,
+            "trigger.value": camera.online,
+        }
+
+    def run_device_online(self, device: DeviceModel):
+        self.run_execution_trigger(
+            device.id,
+            RuleNodeTypeKeys.DEVICES_ONLINE,
+            trigger_data={"device": device.model_dump(mode='json')},
+            variables=self._device_variables(device),
+        )
+
+    def run_device_offline(self, device: DeviceModel):
+        self.run_execution_trigger(
+            device.id,
+            RuleNodeTypeKeys.DEVICES_OFFLINE,
+            trigger_data={"device": device.model_dump(mode='json')},
+            variables=self._device_variables(device),
+        )
+
+    def run_camera_online(self, camera: CameraModelWithRelations):
+        self.run_execution_trigger(
+            camera.id,
+            RuleNodeTypeKeys.CAMERAS_ONLINE,
+            trigger_data={"camera": self._camera_variables(camera)},
+            variables=self._camera_variables(camera),
+        )
+
+    def run_camera_offline(self, camera: CameraModelWithRelations):
+        self.run_execution_trigger(
+            camera.id,
+            RuleNodeTypeKeys.CAMERAS_OFFLINE,
+            trigger_data={"camera": self._camera_variables(camera)},
+            variables=self._camera_variables(camera),
+        )
+
     def run_sensor_change_state(self, sensor: SensorModelWithDevice):
         sensor_data = sensor.model_dump(mode='json')
         variables = self._sensor_variables(sensor)
@@ -262,10 +317,19 @@ class RuleService(BaseService):
     def _trigger_entity_type(trigger: RuleNodeTypeKeys | None) -> str | None:
         if trigger == RuleNodeTypeKeys.SENSORS_CHANGES:
             return 'sensor'
-        if trigger == RuleNodeTypeKeys.DEVICES_CHANGES:
+        if trigger in (
+                RuleNodeTypeKeys.DEVICES_CHANGES,
+                RuleNodeTypeKeys.DEVICES_ONLINE,
+                RuleNodeTypeKeys.DEVICES_OFFLINE,
+        ):
             return 'device'
         if trigger in (RuleNodeTypeKeys.MOTION_START, RuleNodeTypeKeys.MOTION_END):
             return 'camera_area'
+        if trigger in (
+                RuleNodeTypeKeys.CAMERAS_ONLINE,
+                RuleNodeTypeKeys.CAMERAS_OFFLINE,
+        ):
+            return 'camera'
         return None
 
     def _execute_rule(self, rule: RuleModel, context: RuleContext):
@@ -292,5 +356,9 @@ class RuleService(BaseService):
         event_bus.subscribe(EventType.MOTION_START, self.run_execution_motion_start)
         event_bus.subscribe(EventType.MOTION_END, self.run_execution_motion_end)
         event_bus.subscribe(EventType.SENSOR_CHANGE_STATE, self.run_sensor_change_state)
+        event_bus.subscribe(EventType.DEVICE_ONLINE, self.run_device_online)
+        event_bus.subscribe(EventType.DEVICE_OFFLINE, self.run_device_offline)
+        event_bus.subscribe(EventType.CAMERA_ONLINE, self.run_camera_online)
+        event_bus.subscribe(EventType.CAMERA_OFFLINE, self.run_camera_offline)
 
         RuleService.task_manager = TaskManager(max_workers=4)

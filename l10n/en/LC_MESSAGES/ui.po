@@ -1193,3 +1193,15 @@ msgstr "ms"
 
 msgid "Recording"
 msgstr "Recording"
+
+msgid "Device online"
+msgstr "Device online"
+
+msgid "Device offline"
+msgstr "Device offline"
+
+msgid "Camera online"
+msgstr "Camera online"
+
+msgid "Camera offline"
+msgstr "Camera offline"

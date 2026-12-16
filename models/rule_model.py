@@ -46,6 +46,10 @@ class RuleNodeTypeKeys(StrEnum):
     # TRIGGERS
     SENSORS_CHANGES = 'sensors.changes.state'
     DEVICES_CHANGES = 'devices.changes.state'
+    DEVICES_ONLINE = 'devices.online'
+    DEVICES_OFFLINE = 'devices.offline'
+    CAMERAS_ONLINE = 'cameras.online'
+    CAMERAS_OFFLINE = 'cameras.offline'
     MOTION_START = 'camera.motion.start'
     MOTION_END = 'camera.motion.end'
     # ACTIONS

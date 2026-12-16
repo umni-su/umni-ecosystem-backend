@@ -21,6 +21,7 @@ from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from classes.rules.rules_store import rules_triggers_store
 from database.session import write_session, read_session
+from entities.camera import CameraEntity
 from entities.camera_area import CameraAreaEntity
 from entities.device import DeviceEntity
 from entities.rule_entity import RuleEntity, RuleNode, RuleEdge
@@ -45,6 +46,7 @@ from models.sensor_model import SensorModelWithDevice
 from models.ui_models import UiListItem, UiListItemParent
 from repositories.area_repository import CameraAreaRepository
 from repositories.base_repository import BaseRepository
+from repositories.camera_repository import CameraRepository
 from sqlmodel import select, delete, col
 
 from repositories.device_repository import DeviceRepository
@@ -286,7 +288,11 @@ class RulesRepository(BaseRepository):
                             )
                         )
 
-                elif trigger == RuleNodeTypeKeys.DEVICES_CHANGES:
+                elif trigger in (
+                        RuleNodeTypeKeys.DEVICES_CHANGES,
+                        RuleNodeTypeKeys.DEVICES_ONLINE,
+                        RuleNodeTypeKeys.DEVICES_OFFLINE,
+                ):
                     res = DeviceRepository.find_paginated(
                         session=sess,
                         page_params=params,
@@ -304,6 +310,28 @@ class RulesRepository(BaseRepository):
                                 name=device.name,
                                 description=device.title,
                                 icon='mdi-chip',
+                            )
+                        )
+                elif trigger in (
+                        RuleNodeTypeKeys.CAMERAS_ONLINE,
+                        RuleNodeTypeKeys.CAMERAS_OFFLINE,
+                ):
+                    res = CameraRepository.find_paginated(
+                        session=sess,
+                        page_params=params,
+                        search_term=params.term,
+                        search_fields=[
+                            CameraEntity.name,
+                            CameraEntity.ip
+                        ]
+                    )
+                    for camera in res.items:
+                        _items.append(
+                            UiListItem(
+                                id=camera.id,
+                                name=camera.name,
+                                description=camera.ip,
+                                icon='mdi-video',
                             )
                         )
                 elif trigger == RuleNodeTypeKeys.SENSORS_CHANGES:

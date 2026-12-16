@@ -12,6 +12,8 @@
 #  #
 #  You should have received a copy of the GNU Affero General Public License
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+from classes.events.event_bus import event_bus
+from classes.events.event_types import EventType
 from classes.logger.logger_types import LoggerType
 from config.dependencies import get_ecosystem
 from classes.logger.logger import Logger
@@ -98,19 +100,31 @@ class CameraRepository(BaseRepository):
 
     @classmethod
     def set_online(cls, camera_id: int, online: bool = True):
+        result = None
+        changed = False
         with write_session() as sess:
             try:
                 cam = sess.get(CameraEntity, camera_id)
+                if cam is None:
+                    return None
+                changed = cam.online != online
                 cam.online = online
                 sess.add(cam)
-
-                return CameraModelWithRelations.model_validate(
+                sess.flush()
+                result = CameraModelWithRelations.model_validate(
                     cam.to_dict(
                         include_relationships=True
                     )
                 )
             except Exception as e:
                 Logger.err(str(e))
+                return None
+        if changed and result is not None:
+            event_bus.publish(
+                EventType.CAMERA_ONLINE if online else EventType.CAMERA_OFFLINE,
+                camera=result,
+            )
+        return result
 
     @classmethod
     def prepare_camera(cls, model: CameraBaseModel, target: CameraEntity):

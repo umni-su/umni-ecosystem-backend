@@ -1392,3 +1392,15 @@ msgstr "мс"
 
 msgid "Recording"
 msgstr "Запись"
+
+msgid "Device online"
+msgstr "Устройство в сети"
+
+msgid "Device offline"
+msgstr "Устройство не в сети"
+
+msgid "Camera online"
+msgstr "Камера в сети"
+
+msgid "Camera offline"
+msgstr "Камера не в сети"
