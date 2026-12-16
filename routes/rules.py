@@ -243,8 +243,9 @@ def get_rules_condition_entities(
         params: RuleConditionEntitiesParams,
         user: Annotated[UserResponseOut, Depends(Auth.get_current_active_user)],
 ):
-    data = []
     with write_session() as sess:
+        items = None
+        final_items = []
         if params.condition == RuleConditionKey.AVAILABILITY_DEVICE:
             items = DeviceRepository.find_paginated(
                 session=sess,
@@ -261,7 +262,7 @@ def get_rules_condition_entities(
                     id=item.id,
                     name=item.name,
                     description=item.title,
-                    icon=item.icon or 'mdi-chip',
+                    icon=getattr(item, 'icon', None) or 'mdi-chip',
                 ) for item in res]
         elif params.condition == RuleConditionKey.AVAILABILITY_CAMERA:
             items = CameraRepository.find_paginated(
@@ -350,6 +351,14 @@ def get_rules_condition_entities(
                     icon='mdi-record-rec'
                 ) for item in res]
 
+        if items is None:
+            return PaginatedResponse(
+                items=[],
+                total=0,
+                page=params.page,
+                size=params.size,
+                pages=0,
+            )
         return PaginatedResponse(
             items=final_items,
             total=items.total,
