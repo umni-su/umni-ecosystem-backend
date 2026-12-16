@@ -18,7 +18,7 @@ from datetime import datetime
 
 import schedule
 from functools import partial
-from threading import Thread, Event
+from threading import Thread, Event, RLock
 from typing import Callable, Dict, Optional, Any, List
 
 from classes.logger.logger import Logger
@@ -35,6 +35,7 @@ class TaskScheduler:
         self.task_registry: Dict[str, Callable] = {}
         self._stop_event = Event()
         self._scheduler_thread = None
+        self._lock = RLock()
 
     def add_task(
             self,
@@ -59,6 +60,10 @@ class TaskScheduler:
         """
         name = task_name or func.__name__
 
+        with self._lock:
+            return self._add_task_locked(name, func, schedule_cfg, args, kwargs, max_retries, retry_delay)
+
+    def _add_task_locked(self, name, func, schedule_cfg, args, kwargs, max_retries, retry_delay):
         if name in self.tasks:
             Logger.err(f"Task '{name}' already exists", LoggerType.SCHEDULER)
             return False
@@ -82,6 +87,24 @@ class TaskScheduler:
 
         self._schedule_task(name)
         return True
+
+    def remove_task(self, task_name: str) -> bool:
+        with self._lock:
+            if task_name not in self.tasks:
+                return False
+            job = self._find_schedule_job(task_name)
+            if job:
+                try:
+                    schedule.cancel_job(job)
+                except Exception:
+                    pass
+            self.tasks.pop(task_name, None)
+            self.task_registry.pop(task_name, None)
+            Logger.info(f"Removed task: {task_name}", LoggerType.SCHEDULER)
+            return True
+
+    def has_task(self, task_name: str) -> bool:
+        return task_name in self.tasks
 
     def _schedule_task(self, task_name: str):
         """Планирование задачи с гарантированным next_run"""
@@ -202,7 +225,8 @@ class TaskScheduler:
             Logger.info("📆 Scheduler started", LoggerType.SCHEDULER)
             while not self._stop_event.is_set():
                 try:
-                    schedule.run_pending()
+                    with self._lock:
+                        schedule.run_pending()
                     time.sleep(1)
                 except Exception as e:
                     Logger.err(f"📆 Scheduler error: {str(e)}", LoggerType.SCHEDULER)

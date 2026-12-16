@@ -29,6 +29,7 @@ from classes.l10n.l10n import translator
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from classes.thread.task_manager import TaskManager
+from classes.widgets.registry import widget_registry
 from database.session import write_session
 from entities.plugin_entity import PluginEntity
 from models.plugin_model import PluginModel
@@ -324,6 +325,13 @@ class PluginsService(BaseService):
 
                 plugin_instance.on_start()
                 self._plugins[plugin_name] = plugin_instance
+                try:
+                    widget_registry.register_plugin(plugin_name, plugin_instance)
+                except Exception as e:
+                    Logger.err(
+                        f"Error registering dashboard widgets for plugin {plugin_name}: {e}",
+                        LoggerType.PLUGINS
+                    )
 
                 # Обновление статуса
                 plugin_entity.status = "running"
@@ -348,6 +356,7 @@ class PluginsService(BaseService):
 
             plugin_instance = self._plugins[plugin_name]
             plugin_instance.on_stop()
+            widget_registry.unregister_plugin(plugin_name)
             # Дожидаемся завершения рабочего потока execute() даже если сам
             # плагин не вызвал super().on_stop() из своего on_stop()
             join_worker = getattr(plugin_instance, 'join_worker', None)
@@ -462,6 +471,7 @@ class PluginsService(BaseService):
                 del self._plugin_classes[plugin_name]
             if plugin_name in self._plugin_envs:
                 del self._plugin_envs[plugin_name]
+            widget_registry.unregister_plugin(plugin_name)
 
             Logger.info(f"Plugin {plugin_name} removed from service", LoggerType.PLUGINS)
             return True
@@ -779,6 +789,7 @@ class PluginsService(BaseService):
                 del self._plugin_classes[plugin_name]
             if plugin_name in self._plugin_envs:
                 del self._plugin_envs[plugin_name]
+            widget_registry.unregister_plugin(plugin_name)
 
             # 4. Удаляем виртуальное окружение
             plugin_dir = self.plugins_dir / "custom" / plugin_name

@@ -26,6 +26,7 @@ class RuleEntityType(StrEnum):
     DEVICE = 'device'
     SENSOR = 'sensor'
     CAMERA = 'camera'
+    STORAGE = 'storage'
 
 
 class RuleNodeTypes(StrEnum):
@@ -50,6 +51,8 @@ class RuleNodeTypeKeys(StrEnum):
     DEVICES_OFFLINE = 'devices.offline'
     CAMERAS_ONLINE = 'cameras.online'
     CAMERAS_OFFLINE = 'cameras.offline'
+    STORAGES_ONLINE = 'storages.online'
+    STORAGES_OFFLINE = 'storages.offline'
     MOTION_START = 'camera.motion.start'
     MOTION_END = 'camera.motion.end'
     # ACTIONS

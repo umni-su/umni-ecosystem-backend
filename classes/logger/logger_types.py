@@ -31,3 +31,4 @@ class LoggerType(StrEnum):
     WEBSOCKETS = 'websockets'
     SYSTEMINFO = 'systeminfo'
     SCHEDULER = 'scheduler'
+    BACKUP = 'backup'

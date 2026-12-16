@@ -101,7 +101,8 @@ class Logger:
             msg: str,
             level: str,
             logger_type: Optional[LoggerType] = None,
-            entity_code: int | None = None
+            entity_code: int | None = None,
+            details: Optional[Dict] = None
     ) -> Dict:
         """Подготовка данных для БД"""
         return {
@@ -111,6 +112,7 @@ class Logger:
             'message': msg,
             'entity_id': entity_code.id if isinstance(entity_code, LogEntityCode) else None,
             'code': entity_code.code.value if isinstance(entity_code, LogEntityCode) else None,
+            'details': details,
         }
 
     @staticmethod
@@ -119,14 +121,13 @@ class Logger:
             msg: str,
             logger_type: Optional[LoggerType] = None,
             with_db: bool = False,
-            entity_code: LogEntityCode | None = None
+            entity_code: LogEntityCode | None = None,
+            details: Optional[Dict] = None
     ):
         """Вспомогательный метод для логирования с типом"""
         if Logger._should_log(logger_type):
-            # Создаем extra dict с информацией о типе
             extra = {'loggertype': logger_type.value.upper() if logger_type else 'GLOBAL'}
 
-            # Логируем с дополнительными полями
             if level == 'info':
                 logger.info(msg, extra=extra)
             elif level == 'warning':
@@ -136,61 +137,63 @@ class Logger:
             elif level == 'debug':
                 logger.debug(msg, extra=extra)
 
-            if with_db:
-                try:
-                    # Импортируем только когда нужно
-                    from classes.ecosystem import ecosystem
+        # Запись в БД не должна зависеть от фильтра DEBUG_MODE
+        if with_db:
+            try:
+                from classes.ecosystem import ecosystem
 
-                    # Используем новый метод ecosystem
-                    logger_service = ecosystem.get_logger_service()
-                    if logger_service:
-                        log_data = Logger._prepare_for_db(
-                            msg=msg,
-                            level=level,
-                            logger_type=logger_type.value.upper() if logger_type else 'GLOBAL',
-                            entity_code=entity_code
-                        )
-                        logger_service.add_log(log_data=log_data)
-                except Exception as e:
-                    # Молча игнорируем ошибки БД логирования
-                    print(e)
-                    pass
+                logger_service = ecosystem.get_logger_service()
+                if logger_service:
+                    log_data = Logger._prepare_for_db(
+                        msg=msg,
+                        level=level,
+                        logger_type=logger_type.value.upper() if logger_type else 'GLOBAL',
+                        entity_code=entity_code,
+                        details=details
+                    )
+                    logger_service.add_log(log_data=log_data)
+            except Exception as e:
+                print(e)
 
     @staticmethod
     def info(
             msg: str,
             logger_type: Optional[LoggerType] = None,
             with_db: bool = False,
-            entity_code: LogEntityCode | None = None
+            entity_code: LogEntityCode | None = None,
+            details: Optional[Dict] = None
     ):
-        Logger._log_with_type('info', msg, logger_type, with_db=with_db, entity_code=entity_code)
+        Logger._log_with_type('info', msg, logger_type, with_db=with_db, entity_code=entity_code, details=details)
 
     @staticmethod
     def warn(
             msg: str,
             logger_type: Optional[LoggerType] = None,
             with_db: bool = False,
-            entity_code: LogEntityCode | None = None
+            entity_code: LogEntityCode | None = None,
+            details: Optional[Dict] = None
     ):
-        Logger._log_with_type('warning', msg, logger_type, with_db=with_db, entity_code=entity_code)
+        Logger._log_with_type('warning', msg, logger_type, with_db=with_db, entity_code=entity_code, details=details)
 
     @staticmethod
     def err(
             msg: str,
             logger_type: Optional[LoggerType] = None,
             with_db: bool = False,
-            entity_code: LogEntityCode | None = None
+            entity_code: LogEntityCode | None = None,
+            details: Optional[Dict] = None
     ):
-        Logger._log_with_type('error', str(msg), logger_type, with_db=with_db, entity_code=entity_code)
+        Logger._log_with_type('error', str(msg), logger_type, with_db=with_db, entity_code=entity_code, details=details)
 
     @staticmethod
     def debug(
             msg: str,
             logger_type: Optional[LoggerType] = None,
             with_db: bool = False,
-            entity_code: LogEntityCode | None = None
+            entity_code: LogEntityCode | None = None,
+            details: Optional[Dict] = None
     ):
-        Logger._log_with_type('debug', msg, logger_type, with_db=with_db, entity_code=entity_code)
+        Logger._log_with_type('debug', msg, logger_type, with_db=with_db, entity_code=entity_code, details=details)
 
     @staticmethod
     def set_level(level: str):

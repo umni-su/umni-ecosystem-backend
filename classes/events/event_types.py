@@ -31,3 +31,5 @@ class EventType(StrEnum):
     ALARM_DISARMED = "alarm.disarmed"
     ALARM_TRIGGERED = "alarm.triggered"
     ALARM_RESET = "alarm.reset"
+    STORAGE_ONLINE = "storage.online"
+    STORAGE_OFFLINE = "storage.offline"

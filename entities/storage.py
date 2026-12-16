@@ -13,7 +13,8 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional, Dict, Any
+from sqlalchemy.types import JSON
 from entities.mixins.created_updated import TimeStampMixin
 from entities.mixins.id_column import IdColumnMixin
 from sqlmodel import Field, Relationship
@@ -28,6 +29,16 @@ class StorageEntityBase:
     )
     path: str = Field(
         unique=True,
+        nullable=True
+    )
+    type: str = Field(
+        default='local',
+        nullable=False,
+        index=True
+    )
+    options: Optional[Dict[str, Any]] = Field(
+        sa_type=JSON,
+        default=None,
         nullable=True
     )
     active: bool = Field(

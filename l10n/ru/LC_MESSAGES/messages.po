@@ -553,3 +553,252 @@ msgstr "Удаление расположений"
 #: routes/locations.py
 msgid "Allow to delete locations"
 msgstr "Разрешить удаление расположений"
+
+msgid "Path"
+msgstr "Путь"
+
+msgid "Server"
+msgstr "Сервер"
+
+msgid "Export"
+msgstr "Экспорт"
+
+msgid "Endpoint URL"
+msgstr "URL эндпоинта"
+
+msgid "Bucket"
+msgstr "Бакет"
+
+msgid "Access key"
+msgstr "Ключ доступа"
+
+msgid "Secret key"
+msgstr "Секретный ключ"
+
+msgid "Prefix"
+msgstr "Префикс"
+
+msgid "Path style"
+msgstr "Адресация path-style"
+
+msgid "Host"
+msgstr "Хост"
+
+msgid "Port"
+msgstr "Порт"
+
+msgid "TLS"
+msgstr "TLS"
+
+msgid "Base path"
+msgstr "Базовый путь"
+
+msgid "Directory path on the host (in Docker it must be mounted into the container)"
+msgstr "Путь к каталогу на хосте (в Docker он должен быть смонтирован в контейнер)"
+
+msgid "NFS server (reference only, the mount is configured on the host)"
+msgstr "NFS-сервер (справочно, монтирование настраивается на хосте)"
+
+msgid "NFS export path (reference only)"
+msgstr "Путь экспорта NFS (справочно)"
+
+msgid "Custom endpoint URL (MinIO, selectel, etc.). Leave empty for AWS S3"
+msgstr "Свой URL эндпоинта (MinIO, selectel и др.). Оставьте пустым для AWS S3"
+
+msgid "Bucket name"
+msgstr "Имя бакета"
+
+msgid "Access key ID"
+msgstr "Идентификатор ключа доступа"
+
+msgid "Secret access key"
+msgstr "Секретный ключ доступа"
+
+msgid "Key prefix inside the bucket"
+msgstr "Префикс ключей внутри бакета"
+
+msgid "Path-style addressing (enable for MinIO and most S3-compatible services)"
+msgstr "Адресация в стиле path (включите для MinIO и большинства S3-совместимых сервисов)"
+
+msgid "FTP host"
+msgstr "Хост FTP"
+
+msgid "FTP port"
+msgstr "Порт FTP"
+
+msgid "Use FTPS (explicit TLS)"
+msgstr "Использовать FTPS (явный TLS)"
+
+msgid "Base directory on the server"
+msgstr "Базовый каталог на сервере"
+
+msgid "Local filesystem"
+msgstr "Локальная файловая система"
+
+msgid "NFS share"
+msgstr "NFS-ресурс"
+
+msgid "S3 compatible storage"
+msgstr "S3-совместимое хранилище"
+
+msgid "FTP server"
+msgstr "FTP-сервер"
+
+msgid "Local"
+msgstr "Локальное"
+
+msgid "NFS"
+msgstr "NFS"
+
+msgid "S3"
+msgstr "S3"
+
+msgid "FTP"
+msgstr "FTP"
+
+msgid "Local disk or mounted directory"
+msgstr "Локальный диск или смонтированный каталог"
+
+msgid "Network filesystem mounted on the host"
+msgstr "Сетевой файловый ресурс, смонтированный на хосте"
+
+msgid "S3 compatible object storage (backup only)"
+msgstr "S3-совместимое объектное хранилище (только резервное)"
+
+msgid "FTP/FTPS server (backup only)"
+msgstr "FTP/FTPS-сервер (только резервное)"
+
+msgid "Region"
+msgstr "Регион"
+
+msgid "Dashboards"
+msgstr "Дашборды"
+
+msgid "Manage dashboards"
+msgstr "Управление дашбордами"
+
+msgid "Allow to edit dashboards and their widgets"
+msgstr "Разрешить редактировать дашборды и их виджеты"
+
+msgid "Dashboard slug is required"
+msgstr "Не указан идентификатор дашборда"
+
+msgid "Dashboard not found"
+msgstr "Дашборд не найден"
+
+msgid "Error creating dashboard"
+msgstr "Ошибка создания дашборда"
+
+msgid "System metric"
+msgstr "Метрика системы"
+
+msgid "CPU, RAM or swap usage history"
+msgstr "История загрузки CPU, RAM или swap"
+
+msgid "System disks"
+msgstr "Диски системы"
+
+msgid "Disk partitions usage"
+msgstr "Использование разделов дисков"
+
+msgid "System overview"
+msgstr "Сводка о системе"
+
+msgid "Host, uptime, load, memory and network rates"
+msgstr "Хост, uptime, load, память и скорость сети"
+
+msgid "Storage usage"
+msgstr "Использование хранилищ"
+
+msgid "Storage status and used space"
+msgstr "Статус хранилищ и занятое место"
+
+msgid "Recent logs"
+msgstr "Последние записи логов"
+
+msgid "Latest log entries by level"
+msgstr "Последние записи логов по уровню"
+
+msgid "Recent backups"
+msgstr "Последние резервные копии"
+
+msgid "Latest backup runs and their status"
+msgstr "Последние запуски резервного копирования и их статус"
+
+msgid "Plugins"
+msgstr "Плагины"
+
+msgid "Plugin states and versions"
+msgstr "Состояния и версии плагинов"
+
+msgid "Camera preview"
+msgstr "Превью камеры"
+
+msgid "Low resolution camera cover"
+msgstr "Кадр камеры в низком разрешении"
+
+msgid "Sensor history"
+msgstr "История датчика"
+
+msgid "Sensor value history chart"
+msgstr "График истории значений датчика"
+
+msgid "Metric"
+msgstr "Метрика"
+
+msgid "Points in history"
+msgstr "Точек в истории"
+
+msgid "Points"
+msgstr "Точек"
+
+msgid "Storage (empty = all)"
+msgstr "Хранилище (пусто = все)"
+
+msgid "Log level"
+msgstr "Уровень логов"
+
+msgid "Number of entries"
+msgstr "Количество записей"
+
+msgid "Camera"
+msgstr "Камера"
+
+msgid "Preview width"
+msgstr "Ширина превью"
+
+msgid "Width"
+msgstr "Ширина"
+
+msgid "Sensor"
+msgstr "Датчик"
+
+msgid "History window, hours"
+msgstr "Окно истории, часов"
+
+msgid "Hours"
+msgstr "Часов"
+
+msgid "Limit"
+msgstr "Лимит"
+
+msgid "Cpu"
+msgstr "CPU"
+
+msgid "Memory"
+msgstr "Память"
+
+msgid "Swap"
+msgstr "Swap"
+
+msgid "Any"
+msgstr "Любой"
+
+msgid "Error"
+msgstr "Ошибка"
+
+msgid "Warning"
+msgstr "Предупреждение"
+
+msgid "Info"
+msgstr "Инфо"

@@ -22,8 +22,8 @@ from numpy import ndarray
 from pydantic import BaseModel
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
+from classes.storages.facade import StorageFacade
 from classes.storages.filesystem import Filesystem
-from classes.storages.path_map import path_map
 from classes.storages.storage import StorageBase
 from database.session import write_session
 from entities.camera import CameraEntity
@@ -45,13 +45,13 @@ class CameraStorage(StorageBase):
     def upload_cover(cls, camera: "CameraModelWithRelations", frame: cv2.Mat):
 
         try:
-            cls.path = path_map.resolve(camera.storage.path)
+            storage_path = StorageFacade.local_path(camera.storage)
             rel_path = os.path.join(
                 str(camera.id),
                 f'cover_{cls.date_filename()}.jpg'
             )
             image_path = os.path.join(
-                cls.path,
+                storage_path,
                 rel_path
             )
             if not cls.exists(os.path.dirname(image_path)):
@@ -78,10 +78,14 @@ class CameraStorage(StorageBase):
     def remove_cover_file(cls, camera: "CameraModelWithRelations") -> bool:
         prev_path = camera.cover
         if camera.cover is not None:
-            full_path = os.path.join(
-                cls.path,
-                prev_path
-            )
+            try:
+                full_path = os.path.join(
+                    StorageFacade.local_path(camera.storage),
+                    prev_path
+                )
+            except Exception as e:
+                Logger.err(f"[{camera.name}] remove_cover_file storage error: {e}", LoggerType.STORAGES)
+                return False
             if os.path.exists(full_path):
                 try:
                     os.remove(full_path)
@@ -144,7 +148,7 @@ class CameraStorage(StorageBase):
             if camera.cover is None:
                 return cls.image_response_from_bytes(get_no_signal_frame(width=width))
             path = os.path.join(
-                path_map.resolve(camera.storage.path),
+                StorageFacade.local_path(camera.storage),
                 camera.cover
             )
             if os.path.exists(path):
@@ -158,7 +162,7 @@ class CameraStorage(StorageBase):
     @classmethod
     def camera_path(cls, camera: "CameraModelWithRelations"):
         return os.path.join(
-            path_map.resolve(camera.storage.path),
+            StorageFacade.local_path(camera.storage),
             str(camera.id)
         )
 

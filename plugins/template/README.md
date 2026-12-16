@@ -32,3 +32,44 @@ pybabel update -i ./templates/messages.pot -d .
 #3) Compile
 pybabel compile -d . -D messages
 ```
+
+### Dashboard widgets
+
+A plugin can expose widgets to the dashboard constructor by overriding
+`get_widget_providers()`. The registry automatically namespaces provider types
+as `plugin.<plugin_name>.<provider.type>` and unregisters them on plugin stop.
+
+```python
+from pydantic import Field
+from plugins.base_plugin import BasePlugin, BasePluginConfig
+from classes.widgets.base import WidgetContext, WidgetOptions, WidgetProvider
+
+
+class StatusOptions(WidgetOptions):
+    name: str = Field(default='Status', description='Display name')
+
+
+class MyStatusProvider(WidgetProvider):
+    type = 'status'
+    title = 'My plugin status'
+    description = 'Current state from my plugin'
+    category = 'plugins'
+    render = 'stat'  # stat, gauge, series, table, feed, image
+    icon = 'mdi-puzzle-outline'
+    options_model = StatusOptions
+    refresh_ms = 10000
+
+    @classmethod
+    def fetch(cls, options: StatusOptions, ctx: WidgetContext) -> dict:
+        return {'value': 'online', 'subtitle': options.name}
+
+
+class MyPlugin(BasePlugin):
+    # ...
+    def get_widget_providers(self):
+        return [MyStatusProvider]
+```
+
+Widget instances store only `type`, `title`, `options` and grid coordinates in
+the database; plugin reloads do not delete existing widgets, they just become
+`unavailable` while the plugin is stopped.

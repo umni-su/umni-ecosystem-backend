@@ -39,13 +39,19 @@ class PathMap:
         if not path or not self.host_base:
             return path
         match = _WINDOWS_ABS.match(path)
-        if not match:
+        if match:
+            drive = path[0].upper()
+            rest = match.group(1).replace('\\', '/')
+            mapped = f'{self.host_base}/{drive}/{rest}'
+            if os.path.exists(mapped):
+                return mapped
             return path
-        drive = path[0].upper()
-        rest = match.group(1).replace('\\', '/')
-        mapped = f'{self.host_base}/{drive}/{rest}'
-        if os.path.exists(mapped):
-            return mapped
+        # POSIX-absolute путь хоста: в контейнере он может быть смонтирован
+        # в STORAGE_HOST_BASE (например /mnt/rec -> /host/mnt/rec).
+        if path.startswith('/') and not os.path.exists(path):
+            mapped = f'{self.host_base}/{path.lstrip("/")}'
+            if os.path.exists(mapped):
+                return mapped
         return path
 
 

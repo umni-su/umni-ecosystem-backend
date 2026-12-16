@@ -35,6 +35,7 @@ from models.camera_model import CameraModelWithRelations
 from models.device_model import DeviceModel
 from models.rule_model import RuleModel, RuleNodeTypeKeys
 from models.sensor_model import SensorModelWithDevice
+from models.storage_model import StorageModel
 from repositories.camera_events_repository import CameraEventsRepository
 from repositories.rule_execution_repository import RuleExecutionRepository
 from repositories.rules_repository import RulesRepository
@@ -253,6 +254,33 @@ class RuleService(BaseService):
             variables=self._camera_variables(camera),
         )
 
+    @staticmethod
+    def _storage_variables(storage: StorageModel) -> dict[str, Any]:
+        return {
+            "storage.id": storage.id,
+            "storage.name": storage.name,
+            "storage.type": storage.type,
+            "storage.online": storage.online,
+            "storage.error": storage.last_error,
+            "trigger.value": storage.online,
+        }
+
+    def run_storage_online(self, storage: StorageModel):
+        self.run_execution_trigger(
+            storage.id,
+            RuleNodeTypeKeys.STORAGES_ONLINE,
+            trigger_data={"storage": storage.model_dump(mode='json')},
+            variables=self._storage_variables(storage),
+        )
+
+    def run_storage_offline(self, storage: StorageModel):
+        self.run_execution_trigger(
+            storage.id,
+            RuleNodeTypeKeys.STORAGES_OFFLINE,
+            trigger_data={"storage": storage.model_dump(mode='json')},
+            variables=self._storage_variables(storage),
+        )
+
     def run_sensor_change_state(self, sensor: SensorModelWithDevice):
         sensor_data = sensor.model_dump(mode='json')
         variables = self._sensor_variables(sensor)
@@ -330,6 +358,11 @@ class RuleService(BaseService):
                 RuleNodeTypeKeys.CAMERAS_OFFLINE,
         ):
             return 'camera'
+        if trigger in (
+                RuleNodeTypeKeys.STORAGES_ONLINE,
+                RuleNodeTypeKeys.STORAGES_OFFLINE,
+        ):
+            return 'storage'
         return None
 
     def _execute_rule(self, rule: RuleModel, context: RuleContext):
@@ -360,5 +393,7 @@ class RuleService(BaseService):
         event_bus.subscribe(EventType.DEVICE_OFFLINE, self.run_device_offline)
         event_bus.subscribe(EventType.CAMERA_ONLINE, self.run_camera_online)
         event_bus.subscribe(EventType.CAMERA_OFFLINE, self.run_camera_offline)
+        event_bus.subscribe(EventType.STORAGE_ONLINE, self.run_storage_online)
+        event_bus.subscribe(EventType.STORAGE_OFFLINE, self.run_storage_offline)
 
         RuleService.task_manager = TaskManager(max_workers=4)

@@ -26,6 +26,7 @@ from entities.camera_area import CameraAreaEntity
 from entities.device import DeviceEntity
 from entities.rule_entity import RuleEntity, RuleNode, RuleEdge
 from entities.sensor_entity import SensorEntity
+from entities.storage import StorageEntity
 from models.camera_area_model import CameraAreaBaseModel
 from models.pagination_model import PageParams, PaginatedResponse
 from models.rule_condition_models import RuleConditionEntitiesParams
@@ -51,6 +52,7 @@ from sqlmodel import select, delete, col
 
 from repositories.device_repository import DeviceRepository
 from repositories.sensor_repository import SensorRepository
+from repositories.storage_repository import StorageRepository
 
 
 class RulesRepository(BaseRepository):
@@ -335,6 +337,28 @@ class RulesRepository(BaseRepository):
                                 name=camera.name,
                                 description=camera.ip,
                                 icon='mdi-video',
+                            )
+                        )
+                elif trigger in (
+                        RuleNodeTypeKeys.STORAGES_ONLINE,
+                        RuleNodeTypeKeys.STORAGES_OFFLINE,
+                ):
+                    res = StorageRepository.find_paginated(
+                        session=sess,
+                        page_params=params,
+                        search_term=params.term,
+                        search_fields=[
+                            StorageEntity.name,
+                            StorageEntity.path
+                        ]
+                    )
+                    for storage in res.items:
+                        _items.append(
+                            UiListItem(
+                                id=storage.id,
+                                name=storage.name,
+                                description=storage.path or storage.type,
+                                icon='mdi-harddisk',
                             )
                         )
                 elif trigger == RuleNodeTypeKeys.SENSORS_CHANGES:

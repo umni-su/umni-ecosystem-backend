@@ -307,8 +307,11 @@ msgstr "Сущности"
 msgid "Error save rule"
 msgstr "Ошибка сохранения правила"
 
-msgid "Error to connect. Please check your credentials or MQTT broker settings."
-msgstr "Ошибка подключения. Пожалуйста, проверьте учетные данные или настройки MQTT брокера"
+msgid ""
+"Error to connect. Please check your credentials or MQTT broker settings."
+msgstr ""
+"Ошибка подключения. Пожалуйста, проверьте учетные данные или настройки MQTT "
+"брокера"
 
 msgid "Equal"
 msgstr "Равно"
@@ -363,7 +366,6 @@ msgstr "свободно из"
 
 msgid "Gateway"
 msgstr "Шлюз"
-
 
 msgid "Greater than"
 msgstr "Больше"
@@ -458,8 +460,12 @@ msgstr "Загрузить больше"
 msgid "Locate"
 msgstr "Обнаружить"
 
-msgid "Location provides order and expands the possibilities of interaction between device"
-msgstr "Расположение дает упорядоченность и расширяет возможности взаимодействия между устройствами"
+msgid ""
+"Location provides order and expands the possibilities of interaction between"
+" device"
+msgstr ""
+"Расположение дает упорядоченность и расширяет возможности взаимодействия "
+"между устройствами"
 
 msgid "Login"
 msgstr "Войти"
@@ -746,6 +752,9 @@ msgstr "Сайт"
 msgid "Start"
 msgstr "Начало"
 
+msgid "Start now"
+msgstr "Запустить"
+
 msgid "Start date"
 msgstr "Дата начала"
 
@@ -878,8 +887,12 @@ msgstr "Кому"
 msgid "Temperature"
 msgstr "Температура"
 
-msgid "An open‑source software system for smart home devices, video analytics, and access control"
-msgstr "Открытый программный комплекс для устройств умного дома, видеоаналитики и контроля доступа"
+msgid ""
+"An open‑source software system for smart home devices, video analytics, and "
+"access control"
+msgstr ""
+"Открытый программный комплекс для устройств умного дома, видеоаналитики и "
+"контроля доступа"
 
 msgid "There are no storages"
 msgstr "Нет хранилищ"
@@ -888,7 +901,8 @@ msgid "No devices available. Start a scan to find devices."
 msgstr "Нет доступных устройств. Начните сканирование для поиска устройств."
 
 msgid "This device is probably disabled. Please check his condition."
-msgstr "Вероятно, это устройство отключено. Пожалуйста, проверьте его состояние."
+msgstr ""
+"Вероятно, это устройство отключено. Пожалуйста, проверьте его состояние."
 
 msgid "Title"
 msgstr "Название"
@@ -1351,8 +1365,13 @@ msgstr "Сенсор / устройство"
 msgid "Camera / event"
 msgstr "Камера / событие"
 
-msgid "Variables depend on the trigger: sensor and device variables are available for sensor triggers; camera and event variables for motion and camera actions."
-msgstr "Переменные зависят от триггера: переменные сенсора и устройства доступны для триггеров сенсоров, камеры и события — для движения и действий с камерой."
+msgid ""
+"Variables depend on the trigger: sensor and device variables are available "
+"for sensor triggers; camera and event variables for motion and camera "
+"actions."
+msgstr ""
+"Переменные зависят от триггера: переменные сенсора и устройства доступны для"
+" триггеров сенсоров, камеры и события — для движения и действий с камерой."
 
 msgid "Recording in progress"
 msgstr "Идёт запись"
@@ -1407,3 +1426,362 @@ msgstr "Камера не в сети"
 
 msgid "Delete connection"
 msgstr "Удалить связь"
+
+msgid "Type"
+msgstr "Тип"
+
+msgid "Storage online"
+msgstr "Хранилище в сети"
+
+msgid "Storage offline"
+msgstr "Хранилище не в сети"
+
+msgid "Used: {size}"
+msgstr "Занято: {size}"
+
+msgid "Add schedule"
+msgstr "Добавить расписание"
+
+msgid "Backup downloaded"
+msgstr "Резервная копия скачана"
+
+msgid "Backup file and history record will be deleted"
+msgstr "Файл резервной копии и запись истории будут удалены"
+
+msgid "Backup history"
+msgstr "История резервных копий"
+
+msgid "Backup restored"
+msgstr "Резервная копия восстановлена"
+
+msgid "Backup schedules"
+msgstr "Расписания резервного копирования"
+
+msgid "Backup started"
+msgstr "Резервное копирование запущено"
+
+msgid "Backup type"
+msgstr "Тип копии"
+
+msgid "Compression level"
+msgstr "Уровень сжатия"
+
+msgid "Create backup"
+msgstr "Создать копию"
+
+msgid "Custom"
+msgstr "Выборочная"
+
+msgid "Data"
+msgstr "Данные"
+
+msgid "Delete backup"
+msgstr "Удалить копию"
+
+msgid "Delete schedule"
+msgstr "Удалить расписание"
+
+msgid "Disabled"
+msgstr "Отключено"
+
+msgid "Edit schedule"
+msgstr "Редактировать расписание"
+
+msgid "Enabled"
+msgstr "Включено"
+
+msgid "Enter name"
+msgstr "Введите название"
+
+msgid "Every N days"
+msgstr "Каждые N дней"
+
+msgid "Every N hours"
+msgstr "Каждые N часов"
+
+msgid "Every N minutes"
+msgstr "Каждые N минут"
+
+msgid "Every N weeks"
+msgstr "Каждые N недель"
+
+msgid "Files"
+msgstr "Файлы"
+
+msgid "Frequency"
+msgstr "Частота"
+
+msgid "Friday"
+msgstr "Пятница"
+
+msgid "Full"
+msgstr "Полная"
+
+msgid "Full backup includes all components"
+msgstr "Полная копия включает все компоненты"
+
+msgid "Interval"
+msgstr "Интервал"
+
+msgid "Keep copies"
+msgstr "Хранить копий"
+
+msgid "Keep days"
+msgstr "Хранить дней"
+
+msgid "Monday"
+msgstr "Понедельник"
+
+msgid ""
+"No backup storages configured. Add a storage with backup support in storage "
+"settings."
+msgstr ""
+"Нет настроенных хранилищ для резервных копий. Добавьте хранилище с "
+"поддержкой backup в настройках хранилищ."
+
+msgid "No backups yet"
+msgstr "Резервных копий пока нет"
+
+msgid "No schedules yet"
+msgstr "Расписаний пока нет"
+
+msgid "Nothing selected"
+msgstr "Ничего не выбрано"
+
+msgid "Restore"
+msgstr "Восстановить"
+
+msgid "Restore backup"
+msgstr "Восстановить копию"
+
+msgid ""
+"Restore will overwrite current data from this backup. Database restore is "
+"performed in place and may require an application restart. Continue?"
+msgstr ""
+"Восстановление перезапишет текущие данные из этой копии. Восстановление БД "
+"выполняется на месте и может потребовать перезапуска приложения. Продолжить?"
+
+msgid "Retention"
+msgstr "Хранение"
+
+msgid "Saturday"
+msgstr "Суббота"
+
+msgid "Select storage"
+msgstr "Выберите хранилище"
+
+msgid "Sunday"
+msgstr "Воскресенье"
+
+msgid "The schedule will be removed. Existing backups will be kept."
+msgstr "Расписание будет удалено. Существующие резервные копии сохранятся."
+
+msgid "Thursday"
+msgstr "Четверг"
+
+msgid "Time (HH:MM)"
+msgstr "Время (ЧЧ:ММ)"
+
+msgid "Tuesday"
+msgstr "Вторник"
+
+msgid "Wednesday"
+msgstr "Среда"
+
+msgid "days"
+msgstr "дней"
+
+msgid "Sensor history"
+msgstr "История сенсоров"
+
+msgid "Camera events"
+msgstr "События камер"
+
+msgid "Logs"
+msgstr "Логи"
+
+msgid "System"
+msgstr "Система"
+
+msgid "pending"
+msgstr "ожидание"
+
+msgid "running"
+msgstr "выполняется"
+
+msgid "success"
+msgstr "успешно"
+
+msgid "failed"
+msgstr "ошибка"
+
+msgid "manual"
+msgstr "вручную"
+
+msgid "schedule"
+msgstr "по расписанию"
+
+msgid "Devices, network interfaces and device files"
+msgstr "Устройства, сетевые интерфейсы и файлы устройств"
+
+msgid "Sensors and sensor files"
+msgstr "Сенсоры и файлы сенсоров"
+
+msgid "Sensor measurement history"
+msgstr "История измерений сенсоров"
+
+msgid "Locations and location files"
+msgstr "Локации и файлы локаций"
+
+msgid "Cameras, areas, stream recordings and camera files"
+msgstr "Камеры, зоны, записи потока и файлы камер"
+
+msgid "Camera events and event media files"
+msgstr "События камер и медиафайлы событий"
+
+msgid "Database logs and log files"
+msgstr "Логи БД и файлы логов"
+
+msgid ""
+"Users, roles, settings, rules, notifications, widgets, storages and other "
+"system tables"
+msgstr ""
+"Пользователи, роли, настройки, правила, уведомления, виджеты, хранилища и "
+"прочие системные таблицы"
+
+msgid "Collecting files"
+msgstr "Сбор файлов"
+
+msgid "Dumping database"
+msgstr "Дамп базы данных"
+
+msgid "Writing files"
+msgstr "Запись файлов"
+
+msgid "Finalizing"
+msgstr "Завершение"
+
+msgid "Done"
+msgstr "Готово"
+
+msgid "Cancelled"
+msgstr "Отменено"
+
+msgid "cancelled"
+msgstr "отменено"
+
+msgid "Cancel backup"
+msgstr "Отменить копирование"
+
+msgid "The active backup will be stopped and marked as cancelled."
+msgstr ""
+"Активное резервное копирование будет остановлено и помечено как отменённое."
+
+msgid "Backup cancelled"
+msgstr "Резервное копирование отменено"
+
+msgid "Widget settings"
+msgstr "Настройки виджета"
+
+msgid "Add dashboard"
+msgstr "Добавить дашборд"
+
+msgid "Edit dashboard"
+msgstr "Редактировать дашборд"
+
+msgid "Delete dashboard"
+msgstr "Удалить дашборд"
+
+msgid "Dashboard is empty"
+msgstr "Дашборд пуст"
+
+msgid "Add widgets to see data"
+msgstr "Добавьте виджеты, чтобы увидеть данные"
+
+msgid ""
+"Drag widgets to move, resize from the lower right corner, click the gear to "
+"configure"
+msgstr ""
+"Перетаскивайте виджеты, меняйте размер за правый нижний угол, нажмите "
+"шестерёнку для настройки"
+
+msgid "Required"
+msgstr "Обязательно"
+
+msgid "Slug"
+msgstr "Идентификатор"
+
+msgid "Default dashboard"
+msgstr "Дашборд по умолчанию"
+
+msgid "Auto"
+msgstr "Авто"
+
+msgid "Unavailable"
+msgstr "Недоступно"
+
+msgid "No data"
+msgstr "Нет данных"
+
+msgid "Mount"
+msgstr "Точка монтирования"
+
+msgid "Used"
+msgstr "Занято"
+
+msgid "Total"
+msgstr "Всего"
+
+msgid "Usage"
+msgstr "Использование"
+
+msgid "Metric"
+msgstr "Метрика"
+
+msgid "Points"
+msgstr "Точек"
+
+msgid "Width"
+msgstr "Ширина"
+
+msgid "Limit"
+msgstr "Лимит"
+
+msgid "Hours"
+msgstr "Часов"
+
+msgid "Activity"
+msgstr "Активность"
+
+msgid "Time"
+msgstr "Время"
+
+msgid "Size"
+msgstr "Размер"
+
+msgid "Plugin"
+msgstr "Плагин"
+
+msgid "Version"
+msgstr "Версия"
+
+msgid "Error"
+msgstr "Ошибка"
+
+msgid "Download backup"
+msgstr "Скачать резервную копию"
+
+msgid "Backup contains sensitive data. Download size: {size}. Continue?"
+msgstr ""
+"Резервная копия содержит конфиденциальные данные. Размер файла: {size}. "
+"Продолжить?"
+
+msgid ""
+"Restore backup #{id} will overwrite current data from this backup. Database "
+"restore is performed in place and may require an application restart. Backup"
+" history and logs will roll back to the snapshot. Continue?"
+msgstr ""
+"Восстановление копии #{id} перезапишет текущие данные из этой копии. "
+"Восстановление БД выполняется на месте и может потребовать перезапуска "
+"приложения. История резервных копий и логи откатятся к моменту снимка. "
+"Продолжить?"

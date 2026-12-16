@@ -19,10 +19,12 @@ from classes.websockets.messages.ws_message_device_onoff import WebsocketMessage
     WebsocketMessageDeviceOffline
 from classes.websockets.messages.ws_message_alarm_state import WebsocketMessageAlarmState
 from classes.websockets.messages.ws_message_rule_executed import WebsocketMessageRuleExecuted
+from classes.websockets.messages.ws_message_storage_status import WebsocketMessageStorageStatus
 from classes.websockets.websockets import WebSockets
 from models.alarm_model import AlarmStateModel
 from models.device_model import DeviceModel
 from models.rule_model import NodeVisualize, EdgeCreate
+from models.storage_model import StorageModel
 
 
 def on_rule_executed(rule_id: int, nodes: list[NodeVisualize], edges: list[EdgeCreate]):
@@ -60,6 +62,17 @@ def on_alarm_state(state: AlarmStateModel):
     )
 
 
+def on_storage_status(storage: StorageModel, online: bool):
+    WebSockets.send_broadcast(
+        WebsocketMessageStorageStatus(
+            storage_id=storage.id,
+            online=online,
+            last_error=storage.last_error,
+            message=f"Storage '{storage.name}' is {'online' if online else 'offline'}",
+        )
+    )
+
+
 def register_non_auto_subscribers():
     event_bus.subscribe(EventType.DEVICE_ONLINE, on_device_online)
     event_bus.subscribe(EventType.DEVICE_OFFLINE, on_device_offline)
@@ -68,3 +81,5 @@ def register_non_auto_subscribers():
     event_bus.subscribe(EventType.ALARM_DISARMED, on_alarm_state)
     event_bus.subscribe(EventType.ALARM_TRIGGERED, on_alarm_state)
     event_bus.subscribe(EventType.ALARM_RESET, on_alarm_state)
+    event_bus.subscribe(EventType.STORAGE_ONLINE, lambda storage: on_storage_status(storage, True))
+    event_bus.subscribe(EventType.STORAGE_OFFLINE, lambda storage: on_storage_status(storage, False))

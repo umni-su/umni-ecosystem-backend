@@ -16,7 +16,7 @@
 from typing import Annotated
 
 import cv2
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from starlette.responses import Response
 
 from classes.auth.auth import Auth
@@ -35,6 +35,7 @@ from repositories.area_repository import CameraAreaRepository
 from repositories.camera_events_repository import CameraEventsRepository
 from repositories.camera_repository import CameraRepository
 from repositories.location_repository import LocationRepository
+from repositories.storage_repository import StorageRepository
 from responses.success import SuccessResponse
 from responses.user import UserResponseOut
 from starlette.exceptions import HTTPException
@@ -83,6 +84,14 @@ def get_cameras(
     return camera_list
 
 
+def _validate_stream_storage(storage_id: int):
+    storage = StorageRepository.get_storage(storage_id)
+    if storage is None:
+        raise HTTPException(404, "Storage not found")
+    if 'stream' not in (storage.capabilities or []):
+        raise HTTPException(400, "Storage does not support streaming")
+
+
 @cameras.post('', response_model=CameraModelWithRelations)
 def add_camera(
         model: CameraBaseModel,
@@ -90,6 +99,7 @@ def add_camera(
 ):
     if model.location_id is not None and LocationRepository.get_location(model.location_id) is None:
         raise HTTPException(404, "Location not found")
+    _validate_stream_storage(model.storage_id)
     camera = CameraRepository.add_camera(model)
     return camera
 
@@ -110,6 +120,7 @@ def update_camera(
 ):
     if model.location_id is not None and LocationRepository.get_location(model.location_id) is None:
         raise HTTPException(404, "Location not found")
+    _validate_stream_storage(model.storage_id)
     camera = CameraRepository.update_camera(model)
     return camera
 
@@ -127,14 +138,15 @@ def get_camera(
 @cameras.get('/{camera_id}/cover')
 def get_camera_cover(
         camera_id: int,
-        user: Annotated[UserResponseOut, Depends(check_permission("cameras:view"))]
+        user: Annotated[UserResponseOut, Depends(check_permission("cameras:view"))],
+        width: int = Query(default=640, ge=160, le=1920),
 ):
     camera = CameraRepository.get_camera(camera_id)
     # stream = StreamRegistry.find_by_camera(camera)
 
     return CameraStorage.get_cover(
         camera=camera,
-        width=640)
+        width=width)
 
 
 @cameras.put('/{camera_id}/stream')

@@ -29,10 +29,12 @@ class StorageBase:
 
     def __init__(self, path: str):
         root = os.path.abspath('./storage')
-        StorageBase.path = os.path.join(root, os.path.normpath(path))
-        Logger.debug(f'Init storage {StorageBase.path}', LoggerType.STORAGES)
-        if not StorageBase.exists(StorageBase.path):
-            Filesystem.mkdir(StorageBase.path)
+        # Путь храним на классе-наследнике, а не на общем StorageBase,
+        # иначе LocationStorage и DeviceStorage затирают друг другу каталог.
+        self.__class__.path = os.path.join(root, os.path.normpath(path))
+        Logger.debug(f'Init storage {self.__class__.path}', LoggerType.STORAGES)
+        if not self.exists(self.__class__.path):
+            Filesystem.mkdir(self.__class__.path)
 
     @classmethod
     def upload_file(cls, folder: str, file: UploadFile, as_name: str | None = None):

@@ -27,6 +27,8 @@ from entities.camera_area import CameraAreaEntity
 from entities.camera_event import CameraEventEntity
 from entities.widget import WidgetEntity
 from entities.widget_item import WidgetItemEntity
+from entities.dashboard import DashboardEntity
+from entities.dashboard_widget import DashboardWidgetEntity
 
 from entities.location import LocationEntity
 from entities.notification import NotificationEntity
@@ -36,3 +38,4 @@ from entities.notification_queue import NotificationQueueEntity
 from entities.plugin_entity import PluginEntity
 from entities.log_entry import LogEntity
 from entities.permission import PermissionEntity, RoleEntity, UserRoleEntity
+from entities.backup import BackupEntity, BackupScheduleEntity

@@ -102,6 +102,14 @@ class BasePlugin(ABC):
         # Важно: не используем self.config, так как там могут быть реальные значения
         return self.config_class().get_ui_schema()
 
+    def get_widget_providers(self) -> List[Any]:
+        """Виджет-провайдеры дашборда для регистрации в WidgetRegistry.
+
+        Плагин может вернуть классы или экземпляры наследников WidgetProvider;
+        их типы автоматически получат префикс plugin.<plugin_name>.
+        """
+        return []
+
     @classmethod
     def translate(cls, message: str, **kwargs) -> str:
         """Статический метод для переводов в конфигах"""

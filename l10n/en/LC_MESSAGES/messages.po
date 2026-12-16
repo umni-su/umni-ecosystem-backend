@@ -607,3 +607,252 @@ msgstr ""
 #: routes/locations.py
 msgid "Allow to delete locations"
 msgstr ""
+
+msgid "Path"
+msgstr ""
+
+msgid "Server"
+msgstr ""
+
+msgid "Export"
+msgstr ""
+
+msgid "Endpoint URL"
+msgstr ""
+
+msgid "Bucket"
+msgstr ""
+
+msgid "Access key"
+msgstr ""
+
+msgid "Secret key"
+msgstr ""
+
+msgid "Prefix"
+msgstr ""
+
+msgid "Path style"
+msgstr ""
+
+msgid "Host"
+msgstr ""
+
+msgid "Port"
+msgstr ""
+
+msgid "TLS"
+msgstr ""
+
+msgid "Base path"
+msgstr ""
+
+msgid "Directory path on the host (in Docker it must be mounted into the container)"
+msgstr ""
+
+msgid "NFS server (reference only, the mount is configured on the host)"
+msgstr ""
+
+msgid "NFS export path (reference only)"
+msgstr ""
+
+msgid "Custom endpoint URL (MinIO, selectel, etc.). Leave empty for AWS S3"
+msgstr ""
+
+msgid "Bucket name"
+msgstr ""
+
+msgid "Access key ID"
+msgstr ""
+
+msgid "Secret access key"
+msgstr ""
+
+msgid "Key prefix inside the bucket"
+msgstr ""
+
+msgid "Path-style addressing (enable for MinIO and most S3-compatible services)"
+msgstr ""
+
+msgid "FTP host"
+msgstr ""
+
+msgid "FTP port"
+msgstr ""
+
+msgid "Use FTPS (explicit TLS)"
+msgstr ""
+
+msgid "Base directory on the server"
+msgstr ""
+
+msgid "Local filesystem"
+msgstr ""
+
+msgid "NFS share"
+msgstr ""
+
+msgid "S3 compatible storage"
+msgstr ""
+
+msgid "FTP server"
+msgstr ""
+
+msgid "Local"
+msgstr ""
+
+msgid "NFS"
+msgstr ""
+
+msgid "S3"
+msgstr ""
+
+msgid "FTP"
+msgstr ""
+
+msgid "Local disk or mounted directory"
+msgstr ""
+
+msgid "Network filesystem mounted on the host"
+msgstr ""
+
+msgid "S3 compatible object storage (backup only)"
+msgstr ""
+
+msgid "FTP/FTPS server (backup only)"
+msgstr ""
+
+msgid "Region"
+msgstr ""
+
+msgid "Dashboards"
+msgstr "Dashboards"
+
+msgid "Manage dashboards"
+msgstr "Manage dashboards"
+
+msgid "Allow to edit dashboards and their widgets"
+msgstr "Allow to edit dashboards and their widgets"
+
+msgid "Dashboard slug is required"
+msgstr "Dashboard slug is required"
+
+msgid "Dashboard not found"
+msgstr "Dashboard not found"
+
+msgid "Error creating dashboard"
+msgstr "Error creating dashboard"
+
+msgid "System metric"
+msgstr "System metric"
+
+msgid "CPU, RAM or swap usage history"
+msgstr "CPU, RAM or swap usage history"
+
+msgid "System disks"
+msgstr "System disks"
+
+msgid "Disk partitions usage"
+msgstr "Disk partitions usage"
+
+msgid "System overview"
+msgstr "System overview"
+
+msgid "Host, uptime, load, memory and network rates"
+msgstr "Host, uptime, load, memory and network rates"
+
+msgid "Storage usage"
+msgstr "Storage usage"
+
+msgid "Storage status and used space"
+msgstr "Storage status and used space"
+
+msgid "Recent logs"
+msgstr "Recent logs"
+
+msgid "Latest log entries by level"
+msgstr "Latest log entries by level"
+
+msgid "Recent backups"
+msgstr "Recent backups"
+
+msgid "Latest backup runs and their status"
+msgstr "Latest backup runs and their status"
+
+msgid "Plugins"
+msgstr "Plugins"
+
+msgid "Plugin states and versions"
+msgstr "Plugin states and versions"
+
+msgid "Camera preview"
+msgstr "Camera preview"
+
+msgid "Low resolution camera cover"
+msgstr "Low resolution camera cover"
+
+msgid "Sensor history"
+msgstr "Sensor history"
+
+msgid "Sensor value history chart"
+msgstr "Sensor value history chart"
+
+msgid "Metric"
+msgstr "Metric"
+
+msgid "Points in history"
+msgstr "Points in history"
+
+msgid "Points"
+msgstr "Points"
+
+msgid "Storage (empty = all)"
+msgstr "Storage (empty = all)"
+
+msgid "Log level"
+msgstr "Log level"
+
+msgid "Number of entries"
+msgstr "Number of entries"
+
+msgid "Camera"
+msgstr "Camera"
+
+msgid "Preview width"
+msgstr "Preview width"
+
+msgid "Width"
+msgstr "Width"
+
+msgid "Sensor"
+msgstr "Sensor"
+
+msgid "History window, hours"
+msgstr "History window, hours"
+
+msgid "Hours"
+msgstr "Hours"
+
+msgid "Limit"
+msgstr "Limit"
+
+msgid "Cpu"
+msgstr "Cpu"
+
+msgid "Memory"
+msgstr "Memory"
+
+msgid "Swap"
+msgstr "Swap"
+
+msgid "Any"
+msgstr "Any"
+
+msgid "Error"
+msgstr "Error"
+
+msgid "Warning"
+msgstr "Warning"
+
+msgid "Info"
+msgstr "Info"

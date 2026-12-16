@@ -43,6 +43,15 @@ class Settings(BaseSettings):
     # Windows-путь "D:\\folder" резолвится в "<STORAGE_HOST_BASE>/D/folder".
     # На нативной Windows/Linux значение игнорируется, если путь недоступен.
     STORAGE_HOST_BASE: str = '/host'
+    # Интервал фоновой проверки доступности хранилищ (сек)
+    STORAGE_CHECK_INTERVAL: int = 30
+
+    # Backup
+    BACKUP_PG_DUMP_PATH: str = 'pg_dump'
+    BACKUP_PSQL_PATH: str = 'psql'
+    BACKUP_CHUNK_SIZE: int = 4 * 1024 * 1024
+    # Интервал пересчёта занятого места (сек); для S3 обход бакета дорогой
+    STORAGE_USAGE_INTERVAL: int = 300
 
     # WebRTC (просмотр камер в браузере)
     # STUN-серверы через запятую, напр. "stun:stun.l.google.com:19302".

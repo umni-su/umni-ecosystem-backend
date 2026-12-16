@@ -13,14 +13,31 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from datetime import datetime
+from typing import Any
+
 from pydantic import BaseModel
 
 
 class StorageModelBase(BaseModel):
     name: str
-    path: str
-    active: bool = None
+    type: str = 'local'
+    path: str | None = None
+    options: dict[str, Any] | None = None
+    active: bool = True
 
 
 class StorageModel(StorageModelBase):
     id: int
+    capabilities: list[str] = []
+    online: bool | None = None
+    last_error: str | None = None
+    checked_at: datetime | None = None
+
+
+class StorageTypeModel(BaseModel):
+    type: str
+    name: str
+    description: str
+    capabilities: list[str]
+    options_schema: dict[str, Any]

@@ -31,8 +31,8 @@ from classes.logger.logger_types import LoggerType
 from config.dependencies import get_ecosystem
 from classes.logger.logger import Logger
 from classes.storages.camera_storage import CameraStorage
+from classes.storages.facade import StorageFacade
 from classes.storages.filesystem import Filesystem
-from classes.storages.path_map import path_map
 from classes.thread.daemon import Daemon
 
 from entities.enums.camera_record_type_enum import CameraRecordTypeEnum
@@ -228,7 +228,12 @@ class CameraStream:
         self.camera = camera
         self.id = self.camera.id
         self.link = self.prepare_link(self.camera)
-        self.path = os.path.join(path_map.resolve(self.camera.storage.path), str(self.camera.id))
+        try:
+            storage_root = StorageFacade.local_path(self.camera.storage)
+        except Exception as e:
+            Logger.err(f"[{self.camera.name}] storage is not available: {e}", LoggerType.STORAGES)
+            storage_root = os.path.abspath('./storage')
+        self.path = os.path.join(storage_root, str(self.camera.id))
 
         # WebRTC hub камеры: раздаёт уже декодированные кадры зрителям
         if self.media_hub is None:
