@@ -24,12 +24,19 @@ SIGNED_SKEW_MS = 120_000
 REPLAY_TTL_MS = SIGNED_SKEW_MS * 2
 
 
-def _canonical_number(value: int | float) -> str:
+FLOAT_FORMATS = (None, 'repr', '%.15g', '%.16g', '%.17g')
+
+
+def _canonical_number(value: int | float, float_format: Optional[str] = None) -> str:
     """Повторить форматирование чисел cJSON (print_number) для HMAC."""
     if isinstance(value, int) and not isinstance(value, bool):
         return str(value)
     if not math.isfinite(value):
         return 'null'
+    if float_format == 'repr':
+        return repr(value)
+    if float_format is not None:
+        return float_format % value
     if value == int(value) and abs(value) <= 2_147_483_647:
         return str(int(value))
     text = '%.15g' % value
@@ -40,7 +47,7 @@ def _canonical_number(value: int | float) -> str:
     return text
 
 
-def _canonical_json(value: Any) -> str:
+def _canonical_json(value: Any, float_format: Optional[str] = None) -> str:
     if value is None:
         return 'null'
     if value is True:
@@ -48,15 +55,15 @@ def _canonical_json(value: Any) -> str:
     if value is False:
         return 'false'
     if isinstance(value, (int, float)):
-        return _canonical_number(value)
+        return _canonical_number(value, float_format)
     if isinstance(value, str):
         return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
     if isinstance(value, list):
-        return '[' + ','.join(_canonical_json(v) for v in value) + ']'
+        return '[' + ','.join(_canonical_json(v, float_format) for v in value) + ']'
     if isinstance(value, dict):
         keys = sorted(value.keys())
         return '{' + ','.join(
-            json.dumps(k, ensure_ascii=False, separators=(',', ':')) + ':' + _canonical_json(value[k])
+            json.dumps(k, ensure_ascii=False, separators=(',', ':')) + ':' + _canonical_json(value[k], float_format)
             for k in keys
         ) + '}'
     raise TypeError(f'unsupported type: {type(value)!r}')
@@ -148,25 +155,53 @@ class SyslogListener:
     def _is_signed_envelope(payload: Any) -> bool:
         return isinstance(payload, dict) and 'sig' in payload and 'alg' in payload and 'v' in payload
 
-    def _verify_signed(self, envelope: dict[str, Any], token: str) -> Optional[dict[str, Any]]:
+    @staticmethod
+    def _unsigned_from_raw(raw_json: str, sig_hex: str) -> Optional[str]:
+        """Убрать sig из исходного канонического JSON, не переформатируя числа."""
+        sig_token = '"sig":' + json.dumps(sig_hex)
+        index = raw_json.find(sig_token)
+        if index < 0:
+            return None
+        before = raw_json[:index]
+        after = raw_json[index + len(sig_token):]
+        if before.endswith(','):
+            before = before[:-1]
+        elif after.startswith(','):
+            after = after[1:]
+        candidate = before + after
+        try:
+            parsed = json.loads(candidate)
+        except (TypeError, ValueError):
+            return None
+        return candidate if isinstance(parsed, dict) else None
+
+    def _verify_signed(self, envelope: dict[str, Any], token: str,
+                       raw_json: Optional[str] = None) -> Optional[dict[str, Any]]:
         """Проверить конверт umni.syslog.v1 и вернуть вложенный data."""
+        device = envelope.get('device')
+
+        def reject(reason: str) -> None:
+            Logger.debug(f"Syslog HMAC rejected ({device}): {reason}", LoggerType.PLUGINS)
+
         try:
             if (envelope.get('v') != 1
                     or envelope.get('alg') != 'HS256'
                     or envelope.get('ctx') != SIGNED_CONTEXT):
+                reject('unsupported envelope')
                 return None
             ts_raw = envelope.get('ts')
             ts = int(ts_raw) if isinstance(ts_raw, (str, int)) else None
             nonce = envelope.get('nonce')
-            device = envelope.get('device')
             event = envelope.get('event')
             sig_hex = envelope.get('sig')
             if (ts is None
                     or not all(isinstance(x, str) and x for x in (nonce, device, event, sig_hex))):
+                reject('missing fields')
                 return None
 
             now_ms = int(time.time() * 1000)
             if ts + SIGNED_SKEW_MS < now_ms or ts > now_ms + SIGNED_SKEW_MS:
+                reject('timestamp outside window')
                 return None
 
             for key, seen_ts in list(self._replay.items()):
@@ -174,18 +209,33 @@ class SyslogListener:
                     self._replay.pop(key, None)
             replay_key = f'{device}:{nonce}'
             if replay_key in self._replay:
+                reject('replay')
                 return None
 
             unsigned = dict(envelope)
             unsigned.pop('sig', None)
-            canonical = _canonical_json(unsigned).encode('utf-8')
-            expected = hmac.new(token.encode('utf-8'), canonical, hashlib.sha256).hexdigest()
-            if not hmac.compare_digest(expected, sig_hex):
-                return None
+            candidates = []
+            if raw_json:
+                # Прошивка шлёт уже канонический JSON; исходное форматирование
+                # чисел (cJSON на устройстве) важнее повторной сериализации.
+                raw_unsigned = self._unsigned_from_raw(raw_json, sig_hex)
+                if raw_unsigned:
+                    candidates.append(raw_unsigned)
+            for float_format in FLOAT_FORMATS:
+                candidates.append(_canonical_json(unsigned, float_format))
 
-            self._replay[replay_key] = ts
-            return envelope.get('data')
-        except Exception:
+            for canonical in dict.fromkeys(candidates):
+                expected = hmac.new(
+                    token.encode('utf-8'), canonical.encode('utf-8'), hashlib.sha256
+                ).hexdigest()
+                if hmac.compare_digest(expected, sig_hex):
+                    self._replay[replay_key] = ts
+                    return envelope.get('data')
+
+            reject('bad signature')
+            return None
+        except Exception as e:
+            reject(str(e))
             return None
 
     def _parse_message(self, data: bytes, addr: tuple) -> Optional[SyslogMessage]:
@@ -208,7 +258,7 @@ class SyslogListener:
                 token = self.token_resolver(lookup) if self.token_resolver else None
                 if not token:
                     return None
-                data_dict = self._verify_signed(payload, token)
+                data_dict = self._verify_signed(payload, token, json_str)
                 if not isinstance(data_dict, dict):
                     return None
                 if isinstance(envelope_device, str) and envelope_device:
