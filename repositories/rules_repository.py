@@ -138,6 +138,8 @@ class RulesRepository(BaseRepository):
             try:
                 db_rule = RuleEntity.model_validate(rule_data)
                 sess.add(db_rule)
+                # Нужен id правила для стартового узла
+                sess.flush()
                 # Добавляем стартовый узел
                 start_node = RuleNode(
                     id=time.time(),
@@ -158,6 +160,7 @@ class RulesRepository(BaseRepository):
                     ).model_dump()
                 )
                 sess.add(start_node)
+                sess.flush()
 
                 return RuleModel.model_validate(
                     db_rule.to_dict(

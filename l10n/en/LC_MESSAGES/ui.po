@@ -1205,3 +1205,6 @@ msgstr "Camera online"
 
 msgid "Camera offline"
 msgstr "Camera offline"
+
+msgid "Delete connection"
+msgstr "Delete connection"

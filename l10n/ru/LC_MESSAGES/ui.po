@@ -1404,3 +1404,6 @@ msgstr "Камера в сети"
 
 msgid "Camera offline"
 msgstr "Камера не в сети"
+
+msgid "Delete connection"
+msgstr "Удалить связь"
