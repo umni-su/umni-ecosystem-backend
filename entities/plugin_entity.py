@@ -63,7 +63,33 @@ class PluginEntityBase:
 
     status: str = Field(
         default="stopped",
-        nullable=False  # stopped|running|error
+        nullable=False  # not_installed|stopped|running|error
+    )
+
+    installed: bool = Field(
+        default=True,
+        nullable=False,
+        index=True
+    )
+
+    source: str = Field(
+        default="local",
+        nullable=False
+    )
+
+    source_url: Optional[str] = Field(
+        default=None,
+        nullable=True
+    )
+
+    api_version: Optional[int] = Field(
+        default=None,
+        nullable=True
+    )
+
+    requirements_hash: Optional[str] = Field(
+        default=None,
+        nullable=True
     )
 
     config: Optional[Dict[str, Any]] = Field(

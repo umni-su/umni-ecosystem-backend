@@ -91,6 +91,12 @@ class PluginRepository(BaseRepository):
                 plugin_entity.url = model.url
                 plugin_entity.status = model.status
                 plugin_entity.error_message = model.error_message
+                plugin_entity.is_core = model.is_core
+                plugin_entity.installed = model.installed
+                plugin_entity.source = model.source
+                plugin_entity.source_url = model.source_url
+                plugin_entity.api_version = model.api_version
+                plugin_entity.requirements_hash = model.requirements_hash
 
                 sess.add(plugin_entity)
                 ### sess.commit()
@@ -121,6 +127,11 @@ class PluginRepository(BaseRepository):
                 plugin_entity.status = model.status
                 plugin_entity.error_message = model.error_message
                 plugin_entity.is_core = model.is_core
+                plugin_entity.installed = model.installed
+                plugin_entity.source = model.source
+                plugin_entity.source_url = model.source_url
+                plugin_entity.api_version = model.api_version
+                plugin_entity.requirements_hash = model.requirements_hash
 
                 sess.add(plugin_entity)
                 ### sess.commit()

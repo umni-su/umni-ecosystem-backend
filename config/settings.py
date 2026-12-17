@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     # Интервал фоновой проверки доступности хранилищ (сек)
     STORAGE_CHECK_INTERVAL: int = 30
 
+    # Магазин плагинов
+    PLUGIN_CATALOG_URL: str = 'https://raw.githubusercontent.com/umni-su/umni-ecosystem-plugins/main/index.json'
+    PLUGIN_CATALOG_TTL: int = 300
+
     # Backup
     BACKUP_PG_DUMP_PATH: str = 'pg_dump'
     BACKUP_PSQL_PATH: str = 'psql'

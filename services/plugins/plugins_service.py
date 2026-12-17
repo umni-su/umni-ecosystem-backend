@@ -14,17 +14,18 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import importlib.util
-import subprocess
-import sys
-import venv
 import shutil
+import sys
+import threading
+import uuid
 from pathlib import Path
-from threading import Thread
 from typing import Dict, List, Optional, Type, Any
+
 from typing_extensions import deprecated
 from sqlmodel import select
 
 from classes.configuration.configuration import EcosystemDatabaseConfiguration
+from classes.crypto.crypto import Crypto
 from classes.l10n.l10n import translator
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
@@ -32,780 +33,1111 @@ from classes.thread.task_manager import TaskManager
 from classes.widgets.registry import widget_registry
 from database.session import write_session
 from entities.plugin_entity import PluginEntity
+from models.device_scan_model import DeviceScanModel
 from models.plugin_model import PluginModel
 from plugins.base_plugin import BasePlugin
+from repositories.device_repository import DeviceRepository
 from repositories.plugin_repository import PluginRepository
 from services.base_service import BaseService
+from services.plugins.catalog import CatalogService
+from services.plugins.dto import serialize_sensor
+from services.plugins.host import PluginHost, PluginHostError
+from services.plugins.installer import (
+    PluginInstallError,
+    create_plugin_env,
+    install_requirements,
+    prepare_staging,
+    requirements_hash,
+    run_preflight,
+    sha256_file,
+    validate_plugin_tree,
+    venv_python,
+)
+from services.plugins.manifest import (
+    ManifestError,
+    PluginManifest,
+    check_api_version,
+    load_manifest,
+)
+from services.plugins.sdk_bridge import SdkBridge
+
+
+class PluginProxy:
+    """Прокси плагина в основном процессе: все вызовы уходят воркеру по RPC."""
+
+    def __init__(self, service: "PluginsService", name: str, host: PluginHost, db_id: int):
+        self._service = service
+        self.name = name
+        self.plugin_name = name
+        self._host = host
+        self.db_id = db_id
+
+    @property
+    def is_running(self) -> bool:
+        return self._host.is_alive()
+
+    def scan_devices(self) -> List[DeviceScanModel]:
+        raw = self._host.call("scan_devices", {}, timeout=180.0) or []
+        result: List[DeviceScanModel] = []
+        for item in raw:
+            data = dict(item or {})
+            data["plugin_id"] = self.db_id
+            try:
+                result.append(DeviceScanModel.model_validate(data))
+            except Exception as e:
+                Logger.err(f"Plugin {self.name}: invalid scan device: {e}", LoggerType.PLUGINS)
+        return result
+
+    def set_sensor_value(self, sensor: Any, value: Any) -> bool:
+        try:
+            sensor_data = serialize_sensor(sensor, include_device=True)
+            return bool(
+                self._host.call(
+                    "set_sensor_value",
+                    {"sensor": sensor_data, "value": value},
+                    timeout=30.0,
+                )
+            )
+        except Exception as e:
+            Logger.err(f"Plugin {self.name} set_sensor_value error: {e}", LoggerType.PLUGINS)
+            return False
+
+    def locate(self, external_id: str) -> bool:
+        try:
+            return bool(self._host.call("locate", {"external_id": external_id}, timeout=90.0))
+        except Exception as e:
+            Logger.err(f"Plugin {self.name} locate error: {e}", LoggerType.PLUGINS)
+            return False
+
+    def cleanup_sensors(self) -> Dict[str, Any]:
+        try:
+            return self._host.call("cleanup_sensors", {}, timeout=180.0) or {"removed": 0}
+        except Exception as e:
+            Logger.err(f"Plugin {self.name} cleanup_sensors error: {e}", LoggerType.PLUGINS)
+            return {"removed": 0, "error": str(e)}
+
+    def execute(self, data: Dict[str, Any] = None) -> Any:
+        try:
+            return self._host.call("execute", {"data": data}, timeout=10.0)
+        except Exception as e:
+            Logger.err(f"Plugin {self.name} execute error: {e}", LoggerType.PLUGINS)
+            return {"started": False, "error": str(e)}
+
+    def get_widget_providers(self) -> List[Any]:
+        return []
 
 
 class PluginsService(BaseService):
     name = "plugins"
-    plugins_dir: str | Path = Path("plugins")
     # Таймаут ожидания завершения рабочего потока плагина при остановке (сек)
     plugin_stop_timeout = 5.0
 
     def __init__(self, config: EcosystemDatabaseConfiguration):
         super().__init__(config)
-        self._plugins: Dict[str, BasePlugin] = {}
+        self.plugins_dir = Path(__file__).resolve().parents[2] / "plugins"
+        self.core_dir = self.plugins_dir / "core"
+        self.custom_dir = self.plugins_dir / "custom"
+        self.envs_dir = self.plugins_dir / ".envs"
+        self.staging_dir = self.plugins_dir / ".staging"
+        self.backup_dir = self.plugins_dir / ".backup"
+        self.cache_dir = self.plugins_dir / ".cache"
+        self._plugins: Dict[str, Any] = {}
         self._plugin_classes: Dict[str, Type[BasePlugin]] = {}
+        self._manifests: Dict[str, PluginManifest] = {}
+        self._hosts: Dict[str, PluginHost] = {}
+        self._plugin_envs: Dict[str, str] = {}
         self.task_manager: Optional[TaskManager] = None
-        self.plugins_dir = Path("plugins")
-        self._plugin_envs: Dict[str, str] = {}  # Пути к виртуальным окружениям плагинов
+        self._lock = threading.RLock()
+        self.catalog = CatalogService(self.cache_dir)
+        for directory in (
+            self.custom_dir,
+            self.envs_dir,
+            self.staging_dir,
+            self.backup_dir,
+            self.cache_dir,
+        ):
+            directory.mkdir(parents=True, exist_ok=True)
 
     def run(self):
-        """Запуск сервиса плагинов"""
         Logger.info("Starting Plugin Service", LoggerType.PLUGINS)
-
         self.task_manager = TaskManager(max_workers=5)
         self._load_all_plugins()
         self._start_active_plugins()
-
         Logger.info("Plugin Service started", LoggerType.PLUGINS)
 
     def stop(self):
-        """Остановка сервиса плагинов"""
         Logger.info("Stopping Plugin Service", LoggerType.PLUGINS)
-
-        for plugin_name, plugin_instance in list(self._plugins.items()):
-            self._stop_single_plugin(plugin_name)
-
+        with self._lock:
+            for plugin_name in list(self._plugins.keys()):
+                self._stop_single_plugin(plugin_name, mark_status=True)
         if self.task_manager:
             self.task_manager.stop()
-
         Logger.info("Plugin Service stopped", LoggerType.PLUGINS)
 
     def restart(self):
-        """Перезапуск сервиса"""
         self.stop()
         self.run()
 
-    def _load_all_plugins(self):
-        """Централизованный метод загрузки всех типов плагинов"""
-        core_dir = self.plugins_dir / "core"
-        custom_dir = self.plugins_dir / "custom"
+    # ==================== ЗАГРУЗКА ====================
 
-        # 1. Сначала загружаем системные плагины (они в приоритете)
+    def _load_all_plugins(self):
+        core_dir = self.core_dir
+        custom_dir = self.custom_dir
         if core_dir.exists():
             self._load_plugins_from_directory(core_dir, is_core=True)
         else:
-            print("Warning: Core plugins directory missing!")
-
-        # 2. Затем загружаем пользовательские плагины
-        if custom_dir.exists():
-            self._load_plugins_from_directory(custom_dir, is_core=False)
-        else:
-            # Создаем папку автоматически, если её нет в системе (т.к. она в .gitignore)
-            custom_dir.mkdir(parents=True, exist_ok=True)
-
+            Logger.warn("Core plugins directory missing!", LoggerType.PLUGINS)
+        custom_dir.mkdir(parents=True, exist_ok=True)
+        self._scan_custom_manifests()
         self._sync_with_database()
 
+    def _scan_custom_manifests(self):
+        self._manifests.clear()
+        for plugin_dir in sorted(self.custom_dir.iterdir()):
+            if not plugin_dir.is_dir() or plugin_dir.name.startswith("."):
+                continue
+            try:
+                manifest = load_manifest(plugin_dir)
+                check_api_version(manifest)
+                if manifest.id != plugin_dir.name:
+                    raise ManifestError(
+                        f"id '{manifest.id}' не совпадает с именем папки '{plugin_dir.name}'"
+                    )
+                entry_module = manifest.entrypoint.split(":", 1)[0]
+                entry_path = plugin_dir / entry_module
+                if not entry_path.is_file():
+                    raise ManifestError(f"Не найден entrypoint: {entry_module}")
+                self._manifests[plugin_dir.name] = manifest
+                l10n_dir = plugin_dir / "l10n"
+                if l10n_dir.exists():
+                    try:
+                        translator.add_plugin_translations(plugin_dir.name, l10n_dir)
+                    except Exception:
+                        pass
+            except Exception as e:
+                Logger.warn(f"Plugin {plugin_dir.name} skipped: {e}", LoggerType.PLUGINS)
+
     def _load_plugins_from_directory(self, directory: Path, is_core: bool):
-        """Сканирование директории и загрузка плагинов"""
         for plugin_dir in directory.iterdir():
             if plugin_dir.is_dir() and not plugin_dir.name.startswith("."):
                 self.load_single_plugin(plugin_dir, is_core=is_core)
 
     def load_single_plugin(self, plugin_dir: Path, is_core: bool):
-        """Загрузка одного плагина с изолированным venv"""
+        """Загрузка legacy-плагина ядра в основном процессе."""
         plugin_name = plugin_dir.name
         plugin_file = plugin_dir / f"{plugin_name}_plugin.py"
-
         if not plugin_file.exists():
             Logger.warn(f"Plugin file not found: {plugin_file}", LoggerType.PLUGINS)
             return
-
         try:
-            env_path = None
-            if not is_core:
-                # 1. Создаем/настраиваем виртуальное окружение для плагина
-                env_path = self._setup_plugin_environment(plugin_dir, plugin_name)
-                if not env_path:
-                    Logger.err(f"Failed to setup environment for {plugin_name}", LoggerType.PLUGINS)
-                    return
-
-                # 2. Добавляем site-packages из venv в sys.path для импорта
-                env_site_packages = self._get_env_site_packages(env_path)
-                if env_site_packages not in sys.path:
-                    sys.path.insert(0, env_site_packages)
-
-            # 3. Динамическая загрузка модуля (теперь зависимости будут из venv)
             spec = importlib.util.spec_from_file_location(plugin_name, plugin_file)
+            if spec is None or spec.loader is None:
+                return
             module = importlib.util.module_from_spec(spec)
+            sys.modules[plugin_name] = module
             spec.loader.exec_module(module)
-
-            plugin_split = plugin_name.split("_")
-            new_plugin_split = [s.capitalize() for s in plugin_split]
-
-            # 4. Поиск класса плагина
-            plugin_class_name = f"{''.join(new_plugin_split)}Plugin"
+            plugin_class_name = "".join(s.capitalize() for s in plugin_name.split("_")) + "Plugin"
             plugin_class = getattr(module, plugin_class_name, None)
-
-            # 5. Загружаем переводы плагина если есть
             plugin_locale_dir = plugin_dir / "l10n"
             if plugin_locale_dir.exists():
                 translator.add_plugin_translations(plugin_name, plugin_locale_dir)
-
             if plugin_class and issubclass(plugin_class, BasePlugin):
                 plugin_class.plugin_name = plugin_name
                 plugin_class.is_core = is_core
-
-                # Загружаем конфиг если есть
                 config_file = plugin_dir / f"{plugin_name}_config.json"
                 if config_file.exists():
                     plugin_class.load_config(config_file)
-
                 self._plugin_classes[plugin_name] = plugin_class
-                if not is_core:
-                    self._plugin_envs[plugin_name] = env_path
-                Logger.info(f"Plugin {plugin_name} loaded with isolated environment", LoggerType.PLUGINS)
+                Logger.info(f"Core plugin {plugin_name} loaded", LoggerType.PLUGINS)
             else:
                 Logger.err(f"Plugin class {plugin_class_name} not found for {plugin_name}", LoggerType.PLUGINS)
-
-        except ImportError as e:
-            Logger.err(f"Plugin {plugin_name} import error - dependencies issue: {str(e)}", LoggerType.PLUGINS)
         except Exception as e:
-            Logger.err(f"Error loading plugin {plugin_name}: {str(e)}", LoggerType.PLUGINS)
-
-    def _setup_plugin_environment(self, plugin_dir: Path, plugin_name: str) -> Optional[str]:
-        """Создание и настройка виртуального окружения для плагина"""
-        env_path = plugin_dir / ".venv"
-        requirements_file = plugin_dir / "requirements.txt"
-
-        try:
-            # Создаем виртуальное окружение если его нет
-            if not env_path.exists():
-                Logger.info(f"Creating virtual environment for {plugin_name}", LoggerType.PLUGINS)
-                venv.create(env_path, with_pip=True)
-
-            # Получаем пути к pip и python
-            pip_path = self._get_env_pip_path(env_path)
-            python_path = self._get_env_python_path(env_path)
-
-            if not pip_path or not python_path:
-                Logger.err(f"Failed to find pip/python in venv for {plugin_name}", LoggerType.PLUGINS)
-                return None
-
-            # ВСЕГДА устанавливаем/обновляем зависимости если есть requirements.txt
-            if requirements_file.exists():
-                Logger.info(f"Installing dependencies for {plugin_name}", LoggerType.PLUGINS)
-
-                result = subprocess.run([
-                    python_path, "-m", "pip", "install", "-r", str(requirements_file)
-                ], capture_output=True, text=True, timeout=300)
-
-                if result.returncode != 0:
-                    Logger.err(f"Failed to install dependencies for {plugin_name}: {result.stderr}", LoggerType.PLUGINS)
-                    return None
-                else:
-                    Logger.info(f"Dependencies installed for {plugin_name}", LoggerType.PLUGINS)
-
-            return str(env_path)
-
-        except subprocess.TimeoutExpired:
-            Logger.err(f"Timeout installing dependencies for {plugin_name}", LoggerType.PLUGINS)
-            return None
-        except Exception as e:
-            Logger.err(f"Error setting up environment for {plugin_name}: {str(e)}", LoggerType.PLUGINS)
-            return None
-
-    def _get_env_pip_path(self, env_path: Path) -> Optional[str]:
-        """Получение пути к pip в виртуальном окружении"""
-        # Для Windows
-        if sys.platform == "win32":
-            pip_path = env_path / "Scripts" / "pip.exe"
-            if pip_path.exists():
-                return str(pip_path)
-        # Для Linux/Mac
-        else:
-            pip_path = env_path / "bin" / "pip"
-            if pip_path.exists():
-                return str(pip_path)
-
-        return None
-
-    def _get_env_python_path(self, env_path: Path) -> Optional[str]:
-        """Получение пути к python в виртуальном окружении"""
-        # Для Windows
-        if sys.platform == "win32":
-            python_path = env_path / "Scripts" / "python.exe"
-            if python_path.exists():
-                return str(python_path)
-        # Для Linux/Mac
-        else:
-            python_path = env_path / "bin" / "python"
-            if python_path.exists():
-                return str(python_path)
-
-        return None
-
-    def _get_env_site_packages(self, env_path: str) -> str:
-        """Получение пути к site-packages виртуального окружения"""
-        env_path_obj = Path(env_path)
-
-        # Для Windows
-        if sys.platform == "win32":
-            site_packages = env_path_obj / "Lib" / "site-packages"
-        # Для Linux/Mac
-        else:
-            python_version = f"python{sys.version_info.major}.{sys.version_info.minor}"
-            site_packages = env_path_obj / "lib" / python_version / "site-packages"
-
-        return str(site_packages)
+            Logger.err(f"Error loading plugin {plugin_name}: {e}", LoggerType.PLUGINS)
 
     def _sync_with_database(self):
-        """Синхронизация плагинов с базой данных"""
         with write_session() as session:
             db_plugins = session.exec(select(PluginEntity)).all()
-            db_plugin_names = {p.name for p in db_plugins}
+            by_name = {p.name: p for p in db_plugins}
 
-            # Добавление новых плагинов в базу
-            for plugin_name in self._plugin_classes.keys():
-                plugin_class = self._plugin_classes[plugin_name]
-                if plugin_name not in db_plugin_names:
-                    new_plugin = PluginEntity(
+            for plugin_name, plugin_class in self._plugin_classes.items():
+                config_model = plugin_class.plugin_config_model
+                entity = by_name.get(plugin_name)
+                if entity is None:
+                    entity = PluginEntity(
                         name=plugin_name,
-                        display_name=plugin_class.plugin_config_model.display_name,
-                        description=plugin_class.plugin_config_model.description,
-                        version=plugin_class.plugin_config_model.version,
-                        url=plugin_class.plugin_config_model.url,
-                        author=plugin_class.plugin_config_model.author,
+                        display_name=config_model.display_name,
+                        description=config_model.description,
+                        version=config_model.version,
+                        url=config_model.url,
+                        author=config_model.author,
                         active=plugin_class.is_core,
                         is_core=plugin_class.is_core,
-                        status="running" if plugin_class.is_core else "stopped"
+                        status="stopped",
+                        installed=True,
+                        source="core",
+                        api_version=None,
                     )
-                    session.add(new_plugin)
-                    Logger.info(f"Created database entry for plugin {plugin_name}", LoggerType.PLUGINS)
+                    session.add(entity)
                 else:
-                    plugin_update = PluginRepository.get_plugin_by_name(plugin_name)
-                    plugin_update.is_core = plugin_class.is_core
-                    # НЕ сбрасываем active: пользователь мог включить пользовательский плагин.
-                    # Иначе active перезаписывается значением is_core (False) при каждом рестарте.
-                    plugin_update.status = "running" if plugin_class.is_core else plugin_update.status
-                    plugin_update.display_name = plugin_class.plugin_config_model.display_name
-                    PluginRepository.update_plugin(plugin_update.id, plugin_update)
+                    entity.display_name = config_model.display_name
+                    entity.description = config_model.description
+                    entity.version = config_model.version
+                    entity.url = config_model.url
+                    entity.author = config_model.author
+                    entity.is_core = plugin_class.is_core
+                    entity.installed = True
+                    entity.source = "core"
+                    session.add(entity)
 
-            # Удаление плагинов, которых нет в файловой системе
-            # TODO - отключаем плагин, так как любая ошибка внутри него вызывает удаление всех связанных устройств!
-            # for db_plugin in db_plugins:
-            # if db_plugin.name not in self._plugin_classes:
-            # Logger.info(f"Removing orphaned plugin from database: {db_plugin.name}", LoggerType.PLUGINS)
-            # session.delete(db_plugin)
+            for plugin_name, manifest in self._manifests.items():
+                entity = by_name.get(plugin_name)
+                if entity is None:
+                    entity = PluginEntity(
+                        name=plugin_name,
+                        display_name=manifest.display_name,
+                        description=manifest.description,
+                        version=manifest.version,
+                        url=manifest.url or manifest.homepage,
+                        author=manifest.author,
+                        active=False,
+                        is_core=False,
+                        status="stopped",
+                        installed=True,
+                        source="local",
+                        api_version=manifest.api_version,
+                    )
+                    session.add(entity)
+                    by_name[plugin_name] = entity
+                else:
+                    entity.display_name = manifest.display_name
+                    entity.description = manifest.description
+                    entity.version = manifest.version
+                    entity.url = manifest.url or manifest.homepage
+                    entity.author = manifest.author
+                    entity.is_core = False
+                    entity.installed = True
+                    entity.api_version = manifest.api_version
+                    if not entity.source:
+                        entity.source = "local"
+                    if entity.status == "not_installed":
+                        entity.status = "stopped"
+                    session.add(entity)
 
-            session.commit()
+            for entity in db_plugins:
+                if entity.is_core:
+                    continue
+                if entity.name not in self._manifests:
+                    if entity.installed or entity.active:
+                        entity.installed = False
+                        entity.active = False
+                        entity.status = "not_installed"
+                        entity.error_message = None
+                        session.add(entity)
 
     def _start_active_plugins(self):
-        """Запуск всех активных плагинов"""
         with write_session() as session:
-            active_plugins = session.exec(
-                select(PluginEntity).where(PluginEntity.active == True)
-            ).all()
+            active_names = [
+                p.name for p in session.exec(
+                    select(PluginEntity).where(PluginEntity.active == True)
+                ).all()
+            ]
+        for plugin_name in active_names:
+            if plugin_name in self._plugin_classes or plugin_name in self._manifests:
+                self._start_single_plugin(plugin_name)
 
-            for plugin_entity in active_plugins:
-                self._start_single_plugin(plugin_entity.name)
+    # ==================== ЗАПУСК/ОСТАНОВКА ====================
 
     def _start_single_plugin(self, plugin_name: str) -> bool:
-        """Запуск одного плагина"""
-        try:
-            if plugin_name not in self._plugin_classes:
-                Logger.err(f"Plugin {plugin_name} not found", LoggerType.PLUGINS)
+        with self._lock:
+            try:
+                if plugin_name in self._plugin_classes:
+                    return self._start_legacy_plugin(plugin_name)
+                return self._start_worker_plugin(plugin_name)
+            except Exception as e:
+                error_msg = f"{type(e).__name__}: {e}"
+                Logger.err(f"Error starting plugin {plugin_name}: {error_msg}", LoggerType.PLUGINS)
+                self._mark_plugin_error(plugin_name, error_msg)
                 return False
 
-            with write_session() as session:
-                plugin_entity = session.exec(
-                    select(PluginEntity).where(PluginEntity.name == plugin_name)
-                ).first()
-
-                if not plugin_entity:
-                    Logger.err(f"Plugin {plugin_name} not found in database", LoggerType.PLUGINS)
-                    return False
-
-                # Создание экземпляра плагина с актуальными данными из БД
-                plugin_model = PluginModel.model_validate(plugin_entity)
-                plugin_instance = self._plugin_classes[plugin_name](plugin_model)
-
-                plugin_instance.on_start()
-                self._plugins[plugin_name] = plugin_instance
-                try:
-                    widget_registry.register_plugin(plugin_name, plugin_instance)
-                except Exception as e:
-                    Logger.err(
-                        f"Error registering dashboard widgets for plugin {plugin_name}: {e}",
-                        LoggerType.PLUGINS
-                    )
-
-                # Обновление статуса
-                plugin_entity.status = "running"
-                plugin_entity.error_message = None
-                session.add(plugin_entity)
-                session.commit()
-
-                Logger.info(f"Plugin {plugin_name} started successfully", LoggerType.PLUGINS)
-                return True
-
-        except Exception as e:
-            error_msg = str(e)
-            Logger.err(f"Error starting plugin {plugin_name}: {error_msg}", LoggerType.PLUGINS)
-            self._mark_plugin_error(plugin_name, error_msg)
-            return False
-
-    def _stop_single_plugin(self, plugin_name: str) -> bool:
-        """Остановка одного плагина"""
-        try:
-            if plugin_name not in self._plugins:
-                return True
-
-            plugin_instance = self._plugins[plugin_name]
-            plugin_instance.on_stop()
-            widget_registry.unregister_plugin(plugin_name)
-            # Дожидаемся завершения рабочего потока execute() даже если сам
-            # плагин не вызвал super().on_stop() из своего on_stop()
-            join_worker = getattr(plugin_instance, 'join_worker', None)
-            if callable(join_worker):
-                join_worker(timeout=self.plugin_stop_timeout)
-            del self._plugins[plugin_name]
-
-            with write_session() as session:
-                plugin_entity = session.exec(
-                    select(PluginEntity).where(PluginEntity.name == plugin_name)
-                ).first()
-                if plugin_entity:
-                    plugin_entity.status = "stopped"
-                    session.add(plugin_entity)
-                    session.commit()
-
-            Logger.info(f"Plugin {plugin_name} stopped successfully", LoggerType.PLUGINS)
+    def _start_legacy_plugin(self, plugin_name: str) -> bool:
+        if plugin_name in self._plugins:
             return True
-
-        except Exception as e:
-            Logger.err(f"Error stopping plugin {plugin_name}: {str(e)}", LoggerType.PLUGINS)
-            return False
-
-    def _mark_plugin_error(self, plugin_name: str, error_message: str):
-        """Пометить плагин как ошибочный в базе данных"""
         with write_session() as session:
             plugin_entity = session.exec(
                 select(PluginEntity).where(PluginEntity.name == plugin_name)
             ).first()
-            if plugin_entity:
-                plugin_entity.status = "error"
-                plugin_entity.error_message = error_message
-                session.add(plugin_entity)
-                session.commit()
+            if not plugin_entity:
+                return False
+            plugin_model = PluginModel.model_validate(plugin_entity)
+        try:
+            plugin_instance = self._plugin_classes[plugin_name](plugin_model)
+            plugin_instance.on_start()
+            self._plugins[plugin_name] = plugin_instance
+            try:
+                widget_registry.register_plugin(plugin_name, plugin_instance)
+            except Exception as e:
+                Logger.err(f"Error registering widgets for {plugin_name}: {e}", LoggerType.PLUGINS)
+            self._update_db_state(plugin_name, status="running", error_message=None)
+            return True
+        except Exception as e:
+            self._mark_plugin_error(plugin_name, str(e))
+            return False
 
-    # ОСНОВНЫЕ ПУБЛИЧНЫЕ МЕТОДЫ ДЛЯ РАБОТЫ С ПЛАГИНАМИ
+    def _start_worker_plugin(self, plugin_name: str) -> bool:
+        if plugin_name in self._plugins and getattr(self._plugins[plugin_name], "is_running", False):
+            return True
+        manifest = self._manifests.get(plugin_name)
+        plugin_dir = self.custom_dir / plugin_name
+        if manifest is None:
+            manifest = load_manifest(plugin_dir)
+            check_api_version(manifest)
+            self._manifests[plugin_name] = manifest
+        if not plugin_dir.is_dir():
+            raise PluginInstallError("Папка плагина не найдена")
+        with write_session() as session:
+            entity = session.exec(
+                select(PluginEntity).where(PluginEntity.name == plugin_name)
+            ).first()
+            if not entity:
+                raise PluginInstallError("Плагин не зарегистрирован в базе данных")
+            if not entity.installed:
+                raise PluginInstallError("Плагин не установлен")
+            db_id = entity.id
+            config = entity.config or {}
+        python_exe = self._ensure_plugin_env(plugin_name, plugin_dir, manifest)
+        host = PluginHost(
+            plugin_db_id=db_id,
+            plugin_name=plugin_name,
+            plugin_dir=plugin_dir,
+            manifest=manifest,
+            python_exe=python_exe,
+            language=translator.get_default_lang(),
+            backend_handler=SdkBridge.handle,
+            on_lost=None,
+        )
+        # Привязываем колбэк к конкретному экземпляру host
+        host.on_lost = lambda name, tail, h=host: self._on_worker_lost(name, h, tail)
+        try:
+            host.connect(timeout=30.0)
+            self._hosts[plugin_name] = host
+            host.start_plugin(self._decrypt_config(config))
+            self._plugins[plugin_name] = PluginProxy(self, plugin_name, host, db_id)
+            self._update_db_state(plugin_name, status="running", error_message=None)
+            Logger.info(f"Plugin {plugin_name} started in worker process", LoggerType.PLUGINS)
+            return True
+        except Exception:
+            try:
+                host.close(timeout=2.0)
+            except Exception:
+                pass
+            self._hosts.pop(plugin_name, None)
+            raise
+
+    def _ensure_plugin_env(self, plugin_name: str, plugin_dir: Path, manifest: PluginManifest) -> Path:
+        env_dir = self.envs_dir / plugin_name
+        python_exe = venv_python(env_dir)
+        if not python_exe.is_file():
+            Logger.info(f"Creating environment for plugin {plugin_name}", LoggerType.PLUGINS)
+            python_exe = create_plugin_env(env_dir)
+            install_requirements(python_exe, plugin_dir, manifest)
+        return python_exe
+
+    def _stop_single_plugin(self, plugin_name: str, mark_status: bool = True) -> bool:
+        with self._lock:
+            try:
+                if plugin_name in self._plugin_classes and plugin_name in self._plugins:
+                    plugin_instance = self._plugins.get(plugin_name)
+                    if plugin_instance is not None:
+                        plugin_instance.on_stop()
+                        widget_registry.unregister_plugin(plugin_name)
+                        join_worker = getattr(plugin_instance, "join_worker", None)
+                        if callable(join_worker):
+                            join_worker(timeout=self.plugin_stop_timeout)
+                        del self._plugins[plugin_name]
+                elif plugin_name in self._plugins or plugin_name in self._hosts:
+                    host = self._hosts.pop(plugin_name, None)
+                    self._plugins.pop(plugin_name, None)
+                    widget_registry.unregister_plugin(plugin_name)
+                    if host is not None:
+                        try:
+                            host.stop_plugin(timeout=self.plugin_stop_timeout)
+                        finally:
+                            host.close(timeout=self.plugin_stop_timeout)
+                if mark_status:
+                    plugin = PluginRepository.get_plugin_by_name(plugin_name)
+                    if plugin:
+                        with write_session() as session:
+                            entity = session.exec(
+                                select(PluginEntity).where(PluginEntity.name == plugin_name)
+                            ).first()
+                            if entity:
+                                entity.status = "stopped" if entity.installed else "not_installed"
+                                session.add(entity)
+                return True
+            except Exception as e:
+                Logger.err(f"Error stopping plugin {plugin_name}: {e}", LoggerType.PLUGINS)
+                return False
+
+    def _on_worker_lost(self, plugin_name: str, host: Optional[PluginHost], tail: str):
+        with self._lock:
+            current = self._hosts.get(plugin_name)
+            if current is None or (host is not None and current is not host):
+                return
+            self._hosts.pop(plugin_name, None)
+            self._plugins.pop(plugin_name, None)
+            widget_registry.unregister_plugin(plugin_name)
+        message = f"Процесс плагина завершился неожиданно: {tail[:1000]}"
+        Logger.err(f"Plugin {plugin_name} worker lost: {tail}", LoggerType.PLUGINS)
+        self._mark_plugin_error(plugin_name, message)
+        try:
+            if host is not None:
+                host.close(timeout=1.0)
+        except Exception:
+            pass
+
+    def _mark_plugin_error(self, plugin_name: str, error_message: str):
+        try:
+            with write_session() as session:
+                entity = session.exec(
+                    select(PluginEntity).where(PluginEntity.name == plugin_name)
+                ).first()
+                if entity:
+                    entity.status = "error"
+                    entity.error_message = error_message
+                    entity.active = False
+                    session.add(entity)
+        except Exception as e:
+            Logger.err(f"Failed to mark plugin {plugin_name} error: {e}", LoggerType.PLUGINS)
+
+    def _update_db_state(self, plugin_name: str, **fields):
+        with write_session() as session:
+            entity = session.exec(
+                select(PluginEntity).where(PluginEntity.name == plugin_name)
+            ).first()
+            if entity:
+                for key, value in fields.items():
+                    if hasattr(entity, key):
+                        setattr(entity, key, value)
+                session.add(entity)
+
+    # ==================== ПУБЛИЧНЫЕ МЕТОДЫ ====================
 
     def get_plugin_status(self, plugin_name: str) -> Optional[Dict]:
-        """Получение статуса плагина"""
         if plugin_name in self._plugins:
             plugin = self._plugins[plugin_name]
             return {
-                "name": plugin.name,
-                "is_running": plugin.is_running,
-                "status": "running"
-            }
-
-        # Если плагин не запущен, проверяем его наличие
-        if plugin_name in self._plugin_classes:
-            return {
                 "name": plugin_name,
-                "is_running": False,
-                "status": "stopped"
+                "is_running": plugin.is_running,
+                "status": "running" if plugin.is_running else "stopped",
             }
-
+        if plugin_name in self._plugin_classes or plugin_name in self._manifests:
+            return {"name": plugin_name, "is_running": False, "status": "stopped"}
         return None
 
     def get_plugins_list(self) -> List[Dict[str, Any]]:
-        """Получить список всех загруженных плагинов с их статусами"""
-        plugins_list = []
-
-        for plugin_name, plugin_class in self._plugin_classes.items():
-            plugin_info = {
-                "name": plugin_name,
-                "class_name": plugin_class.__name__,
-                "loaded": True,
-                "has_instance": plugin_name in self._plugins,
-                "has_environment": plugin_name in self._plugin_envs
-            }
-
-            # Добавляем статус выполнения
-            if plugin_name in self._plugins:
-                plugin_instance = self._plugins[plugin_name]
-                plugin_info.update({
-                    "is_running": plugin_instance.is_running,
-                    "status": "running" if plugin_instance.is_running else "stopped"
-                })
-            else:
-                plugin_info.update({
-                    "is_running": False,
-                    "status": "not_started"
-                })
-
-            # Добавляем информацию из БД
-            with write_session() as session:
-                db_plugin = session.exec(
-                    select(PluginEntity).where(PluginEntity.name == plugin_name)
-                ).first()
-                if db_plugin:
-                    plugin_info.update({
-                        "display_name": db_plugin.display_name,
-                        "version": db_plugin.version,
-                        "active": db_plugin.active,
-                        "db_status": db_plugin.status,
-                        "description": db_plugin.description,
-                        "config": db_plugin.config
-                    })
-
-            plugins_list.append(plugin_info)
-
-        return plugins_list
+        result = []
+        for plugin in PluginRepository.get_plugins():
+            data = plugin.model_dump()
+            runtime = self._plugins.get(plugin.name)
+            data["loaded"] = plugin.name in self._plugin_classes or plugin.name in self._manifests
+            data["is_running"] = bool(runtime and runtime.is_running)
+            result.append(data)
+        return result
 
     def remove_plugin(self, plugin_name: str) -> bool:
-        """Удаление плагина из сервиса (без удаления из БД)"""
-        try:
-            # Останавливаем если запущен
-            if plugin_name in self._plugins:
-                self._stop_single_plugin(plugin_name)
-
-            # Удаляем из кэша
-            if plugin_name in self._plugin_classes:
-                del self._plugin_classes[plugin_name]
-            if plugin_name in self._plugin_envs:
-                del self._plugin_envs[plugin_name]
-            widget_registry.unregister_plugin(plugin_name)
-
-            Logger.info(f"Plugin {plugin_name} removed from service", LoggerType.PLUGINS)
-            return True
-
-        except Exception as e:
-            Logger.err(f"Error removing plugin {plugin_name}: {str(e)}", LoggerType.PLUGINS)
-            return False
+        with self._lock:
+            try:
+                if plugin_name in self._plugins:
+                    self._stop_single_plugin(plugin_name, mark_status=False)
+                self._plugin_classes.pop(plugin_name, None)
+                self._manifests.pop(plugin_name, None)
+                self._plugin_envs.pop(plugin_name, None)
+                widget_registry.unregister_plugin(plugin_name)
+                return True
+            except Exception as e:
+                Logger.err(f"Error removing plugin {plugin_name}: {e}", LoggerType.PLUGINS)
+                return False
 
     def refresh_plugin(self, plugin_name: str) -> bool:
-        """Обновить плагин после изменений в БД"""
-        try:
-            plugin = self.get_plugin_by_name(plugin_name)
-            # Останавливаем если запущен
-            was_running = plugin_name in self._plugins
-            if was_running:
-                self._stop_single_plugin(plugin_name)
-
-            # Перезагружаем плагин с новыми настройками
-            plugin_dir = self.plugins_dir / plugin.directory / plugin_name
-            if plugin_dir.exists():
-                # Перезагружаем класс плагина
+        with self._lock:
+            try:
+                was_running = plugin_name in self._plugins and getattr(
+                    self._plugins[plugin_name], "is_running", False
+                )
+                if was_running:
+                    self._stop_single_plugin(plugin_name, mark_status=False)
                 if plugin_name in self._plugin_classes:
-                    del self._plugin_classes[plugin_name]
-                if plugin_name in self._plugin_envs:
-                    del self._plugin_envs[plugin_name]
-
-                self.load_single_plugin(plugin_dir, plugin.is_core)
-
-                # Запускаем если был активен
-                if was_running and plugin_name in self._plugin_classes:
-                    self._start_single_plugin(plugin_name)
-
-                Logger.info(f"Plugin {plugin_name} refreshed successfully", LoggerType.PLUGINS)
+                    plugin_dir = self.core_dir / plugin_name
+                    self._plugin_classes.pop(plugin_name, None)
+                    self.load_single_plugin(plugin_dir, True)
+                else:
+                    manifest = load_manifest(self.custom_dir / plugin_name)
+                    check_api_version(manifest)
+                    self._manifests[plugin_name] = manifest
+                if was_running:
+                    return self._start_single_plugin(plugin_name)
                 return True
-
-            return False
-
-        except Exception as e:
-            Logger.err(f"Error refreshing plugin {plugin_name}: {str(e)}", LoggerType.PLUGINS)
-            return False
+            except Exception as e:
+                Logger.err(f"Error refreshing plugin {plugin_name}: {e}", LoggerType.PLUGINS)
+                return False
 
     def refresh_plugin_in_thread(self, plugin_name: str) -> bool:
-        def plugin_thread():
-            self.refresh_plugin(plugin_name=plugin_name)
-            # TODO any notification that plugin restarting?
-
-        thread = Thread(target=plugin_thread, daemon=True)
+        thread = threading.Thread(
+            target=self.refresh_plugin,
+            args=(plugin_name,),
+            daemon=True,
+            name=f"plugin-refresh-{plugin_name}",
+        )
         thread.start()
         return True
 
     def update_plugin_config(self, plugin_name: str, new_config: Dict[str, Any]) -> bool:
-        """Обновление конфигурации плагина в БД и перезапуск если нужно"""
         try:
             with write_session() as session:
-                plugin_entity = session.exec(
+                entity = session.exec(
                     select(PluginEntity).where(PluginEntity.name == plugin_name)
                 ).first()
-
-                if not plugin_entity:
+                if not entity:
                     return False
-
-                current_config = plugin_entity.config or {}
-                new_config = new_config or {}
-
-                # Валидация и нормализация конфигурации:
-                #  - для sensitive полей (ключи/секреты) сохраняем прежнее зашифрованное
-                #    значение, если фронт прислал маску '********' или тот же шифртекст;
-                #  - сохраняем в БД результат валидации (зашифрованный dump), а не сырой ввод.
-                if plugin_name in self._plugin_classes:
-                    plugin_class = self._plugin_classes[plugin_name]
-                    config_class = plugin_class.config_class
-                    try:
-                        processed = self._process_sensitive_fields(
-                            config_class, new_config, current_config
-                        )
-                        config_instance = config_class.model_validate(processed)
-                        save_config = config_instance.model_dump()
-                    except Exception as e:
-                        Logger.err(
-                            f"Plugin {plugin_name} config validation failed: {e}",
-                            LoggerType.PLUGINS
-                        )
-                        return False
-                else:
-                    save_config = new_config
-
-                # Сохраняем новую конфигурацию
-                plugin_entity.config = save_config
-                session.add(plugin_entity)
-                session.commit()
-
-            # Обновляем конфигурацию запущенного плагина
-            if plugin_name in self._plugins:
-                self._plugins[plugin_name].on_config_update(save_config)
-
-            Logger.info(f"Plugin {plugin_name} config updated", LoggerType.PLUGINS)
-            # return self.refresh_plugin(plugin_name)
+                current_config = entity.config or {}
+            processed = self._process_sensitive_fields(plugin_name, new_config or {}, current_config)
+            if not self._validate_config(plugin_name, processed):
+                Logger.err(f"Plugin {plugin_name} config validation failed", LoggerType.PLUGINS)
+                return False
+            with write_session() as session:
+                entity = session.exec(
+                    select(PluginEntity).where(PluginEntity.name == plugin_name)
+                ).first()
+                if not entity:
+                    return False
+                entity.config = processed
+                session.add(entity)
             return self.refresh_plugin_in_thread(plugin_name)
-
         except Exception as e:
-            Logger.err(f"Error updating plugin config {plugin_name}: {str(e)}", LoggerType.PLUGINS)
+            Logger.err(f"Error updating plugin config {plugin_name}: {e}", LoggerType.PLUGINS)
             return False
 
-    @staticmethod
+    def _get_schema_for(self, plugin_name: str, config: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        try:
+            if plugin_name in self._plugin_classes:
+                plugin_class = self._plugin_classes[plugin_name]
+                if config:
+                    return plugin_class.config_class.model_validate(config).get_ui_schema()
+                return plugin_class.config_class().get_ui_schema()
+            host = self._hosts.get(plugin_name)
+            if host is not None and host.is_alive():
+                return host.resolve_schema(config)
+            manifest = self._manifests.get(plugin_name)
+            if manifest is None:
+                return None
+            plugin_dir = self.custom_dir / plugin_name
+            if not plugin_dir.is_dir():
+                return None
+            python_exe = self._ensure_plugin_env(plugin_name, plugin_dir, manifest)
+            temp_host = PluginHost(
+                plugin_db_id=0,
+                plugin_name=plugin_name,
+                plugin_dir=plugin_dir,
+                manifest=manifest,
+                python_exe=python_exe,
+                language=translator.get_default_lang(),
+                backend_handler=SdkBridge.handle,
+            )
+            try:
+                temp_host.connect(timeout=20.0)
+                return temp_host.resolve_schema(config)
+            finally:
+                temp_host.close(timeout=2.0)
+        except Exception as e:
+            Logger.err(f"Error getting schema for plugin {plugin_name}: {e}", LoggerType.PLUGINS)
+            return None
+
     def _process_sensitive_fields(
-            config_class,
-            new_config: dict,
-            current_config: dict,
+        self,
+        plugin_name: str,
+        new_config: dict,
+        current_config: dict,
     ) -> dict:
-        """Для sensitive полей сохраняем прежнее зашифрованное значение.
-
-        Фронт присылает маску '********' или прежний шифртекст (gAAAAA...),
-        чтобы не перезаписывать секрет. В этом случае берём текущее значение из БД.
-        """
-        result = new_config.copy()
-        for field_name, field_info in config_class.model_fields.items():
-            extra = field_info.json_schema_extra or {}
-            if not extra.get('sensitive'):
+        result = dict(new_config)
+        schema = self._get_schema_for(plugin_name, current_config) or {}
+        fields = schema.get("fields") or {}
+        for field_name, field in fields.items():
+            if not field.get("is_sensitive"):
                 continue
-
+            if field_name not in new_config:
+                continue
             new_value = new_config.get(field_name)
             current_value = current_config.get(field_name)
-
-            if (isinstance(new_value, str) and
-                    isinstance(current_value, str) and
-                    current_value.startswith('gAAAAA') and
-                    (new_value == '********' or new_value == current_value)):
+            if isinstance(new_value, str) and isinstance(current_value, str) and (
+                new_value == "********" or new_value == current_value
+            ):
                 result[field_name] = current_value
-
+            elif isinstance(new_value, str) and new_value and not new_value.startswith("gAAAAA"):
+                result[field_name] = Crypto.encrypt(new_value)
+            elif new_value is None and current_value is not None:
+                result.pop(field_name, None)
         return result
 
-    def toggle_plugin(self, plugin_name: str, active: bool) -> bool:
-        """Включение/выключение плагина"""
+    def _validate_config(self, plugin_name: str, config: Dict[str, Any]) -> bool:
         try:
-            with write_session() as session:
-                plugin_entity = session.exec(
-                    select(PluginEntity).where(PluginEntity.name == plugin_name)
-                ).first()
-
-                if not plugin_entity:
-                    return False
-
-                plugin_entity.active = active
-                session.add(plugin_entity)
-                session.commit()
-
-                plugin_status = self.get_plugin_status(plugin_name)
-                if plugin_status is not None:
-                    if plugin_status['is_running'] and not active:
-                        return self._stop_single_plugin(plugin_name)
-                    elif not plugin_status['is_running'] and active:
-                        return self._start_single_plugin(plugin_name)
-
-                return False
-
-
+            if plugin_name in self._plugin_classes:
+                plugin_class = self._plugin_classes[plugin_name]
+                plugin_class.config_class.model_validate(config or {})
+                return True
+            host = self._hosts.get(plugin_name)
+            if host is not None and host.is_alive():
+                result = host.call("validate_config", {"config": config or {}}, timeout=20.0)
+                return bool(result.get("ok")) if isinstance(result, dict) else bool(result)
+            manifest = self._manifests.get(plugin_name)
+            plugin_dir = self.custom_dir / plugin_name
+            if manifest is None or not plugin_dir.is_dir():
+                return True
+            python_exe = self._ensure_plugin_env(plugin_name, plugin_dir, manifest)
+            temp_host = PluginHost(
+                plugin_db_id=0,
+                plugin_name=plugin_name,
+                plugin_dir=plugin_dir,
+                manifest=manifest,
+                python_exe=python_exe,
+                language=translator.get_default_lang(),
+                backend_handler=SdkBridge.handle,
+            )
+            try:
+                temp_host.connect(timeout=20.0)
+                result = temp_host.call("validate_config", {"config": config or {}}, timeout=20.0)
+                return bool(result.get("ok")) if isinstance(result, dict) else bool(result)
+            finally:
+                temp_host.close(timeout=2.0)
         except Exception as e:
-            Logger.err(f"Error toggling plugin {plugin_name}: {str(e)}", LoggerType.PLUGINS)
+            Logger.err(f"Config validation error for {plugin_name}: {e}", LoggerType.PLUGINS)
             return False
 
-    @deprecated('This method will be deprecated')
+    def toggle_plugin(self, plugin_name: str, active: bool) -> bool:
+        with self._lock:
+            try:
+                plugin = PluginRepository.get_plugin_by_name(plugin_name)
+                if not plugin:
+                    return False
+                if active and not plugin.installed:
+                    return False
+                if active:
+                    if not self._start_single_plugin(plugin_name):
+                        self._update_db_state(plugin_name, active=False)
+                        return False
+                    self._update_db_state(plugin_name, active=True)
+                    return True
+                self._update_db_state(plugin_name, active=False)
+                self._stop_single_plugin(plugin_name, mark_status=True)
+                return True
+            except Exception as e:
+                Logger.err(f"Error toggling plugin {plugin_name}: {e}", LoggerType.PLUGINS)
+                return False
+
+    @deprecated("This method will be deprecated")
     def execute_plugin(self, plugin_name: str, data: Dict[str, Any] = None) -> Any:
-        """Выполнение плагина"""
         if plugin_name not in self._plugins:
             raise ValueError(f"Plugin {plugin_name} is not running")
-
         plugin_instance = self._plugins[plugin_name]
+        if plugin_name in self._plugin_classes and self.task_manager:
+            return self.task_manager.submit(plugin_instance.execute, data=data)
+        return plugin_instance.execute(data)
 
-        if self.task_manager:
-            return self.task_manager.submit(
-                plugin_instance.execute,
-                data=data
-            )
-        else:
-            return plugin_instance.execute(data)
-
-    def get_plugin_by_name(self, plugin_name: str) -> Optional[BasePlugin]:
-        """Получить детальную информацию о плагине"""
-        if plugin_name in self._plugins:
-            return self._plugins[plugin_name]
-        return None
+    def get_plugin_by_name(self, plugin_name: str):
+        return self._plugins.get(plugin_name)
 
     def get_plugin_details(self, plugin_name: str) -> Optional[Dict[str, Any]]:
-        """Получить детальную информацию о плагине"""
-        plugins_list = self.get_plugins_list()
-        for plugin in plugins_list:
+        for plugin in self.get_plugins_list():
             if plugin["name"] == plugin_name:
                 return plugin
         return None
 
     def get_plugin_config_schema(self, plugin_name: str) -> Optional[Dict[str, Any]]:
-        """Получить схему конфигурации плагина с текущими значениями"""
-
-        # 1. Если плагин запущен - берём его config (уже загружен и валидирован)
-        if plugin_name in self._plugins:
-            return self._plugins[plugin_name].config.get_ui_schema()
-
-        # 2. Если плагин не запущен, но есть в БД - создаём временный с данными из БД
-        plugin_class = self._plugin_classes.get(plugin_name)
-        if plugin_class:
-            with write_session() as session:
-                plugin_entity = session.exec(
-                    select(PluginEntity).where(PluginEntity.name == plugin_name)
-                ).first()
-                if plugin_entity and plugin_entity.config:
-                    # Создаём конфиг с данными из БД
-                    config_instance = plugin_class.config_class.model_validate(plugin_entity.config)
-                    return config_instance.get_ui_schema()
-
-        # 3. Ничего нет - возвращаем пустую схему
-        if plugin_class:
-            return plugin_class.config_class().get_ui_schema()
-
-        return None
+        plugin = PluginRepository.get_plugin_by_name(plugin_name)
+        config = plugin.config if plugin else None
+        return self._get_schema_for(plugin_name, config)
 
     def reload_all_plugins(self) -> Dict[str, bool]:
-        """Перезагрузить все плагины (например, после массового обновления БД)"""
         results = {}
-
-        # Останавливаем все плагины
         for plugin_name in list(self._plugins.keys()):
-            self._stop_single_plugin(plugin_name)
-
-        # Перезагружаем каждый плагин
-        for plugin_name in self._plugin_classes.keys():
+            self._stop_single_plugin(plugin_name, mark_status=False)
+        for plugin_name in list(self._plugin_classes.keys()) + list(self._manifests.keys()):
             results[plugin_name] = self.refresh_plugin(plugin_name)
-
         return results
 
-    # ОБНОВЛЕННЫЕ МЕТОДЫ УСТАНОВКИ/УДАЛЕНИЯ
+    # ==================== УСТАНОВКА / УДАЛЕНИЕ ====================
+
+    def _decrypt_config(self, config: Dict[str, Any]) -> Dict[str, Any]:
+        if not isinstance(config, dict):
+            return {}
+        result = {}
+        for key, value in config.items():
+            if isinstance(value, str) and value.startswith("gAAAAA"):
+                try:
+                    result[key] = Crypto.decrypt(value)
+                    continue
+                except Exception:
+                    pass
+            result[key] = value
+        return result
+
+    def install_from_zip(
+        self,
+        zip_path: Path,
+        source: str = "local",
+        source_url: Optional[str] = None,
+        expected_sha256: Optional[str] = None,
+        language: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        zip_path = Path(zip_path)
+        if expected_sha256:
+            actual = sha256_file(zip_path)
+            if actual.lower() != expected_sha256.lower():
+                raise PluginInstallError("Контрольная сумма архива не совпадает")
+        work_id = uuid.uuid4().hex
+        work_dir = self.staging_dir / work_id
+        new_env_dir = self.envs_dir / f"{work_id}.new"
+        backup_dir_path: Optional[Path] = None
+        backup_env_path: Optional[Path] = None
+        old_entity_snapshot: Optional[Dict[str, Any]] = None
+        old_manifest: Optional[PluginManifest] = None
+        moved_new = False
+        try:
+            work_dir.mkdir(parents=True, exist_ok=True)
+            plugin_root, manifest = prepare_staging(zip_path, work_dir)
+            name = manifest.id
+            if (self.core_dir / name).exists() or name in self._plugin_classes:
+                raise PluginInstallError(f"Имя '{name}' занято core-плагином")
+            existing = PluginRepository.get_plugin_by_name(name)
+            if existing and existing.is_core:
+                raise PluginInstallError(f"Плагин '{name}' является core-плагином")
+
+            python_exe = create_plugin_env(new_env_dir)
+            install_requirements(python_exe, plugin_root, manifest)
+            run_preflight(
+                python_exe,
+                plugin_root,
+                manifest,
+                language=language or translator.get_default_lang(),
+            )
+            new_req_hash = requirements_hash(plugin_root, manifest)
+
+            with self._lock:
+                existing = PluginRepository.get_plugin_by_name(name)
+                old_entity_snapshot = existing.model_dump() if existing else None
+                old_manifest = self._manifests.get(name)
+                was_running = name in self._plugins and getattr(
+                    self._plugins[name], "is_running", False
+                )
+                keep_active = bool(existing and existing.installed and existing.active)
+                if was_running or name in self._plugins or name in self._hosts:
+                    self._stop_single_plugin(name, mark_status=False)
+
+                target_dir = self.custom_dir / name
+                if target_dir.exists():
+                    backup_dir_path = self.backup_dir / f"{name}-{work_id}"
+                    shutil.move(str(target_dir), str(backup_dir_path))
+                old_env_dir = self.envs_dir / name
+                if old_env_dir.exists():
+                    backup_env_path = self.envs_dir / f"{name}.old-{work_id}"
+                    shutil.move(str(old_env_dir), str(backup_env_path))
+                try:
+                    shutil.move(str(plugin_root), str(target_dir))
+                    moved_new = True
+                    shutil.move(str(new_env_dir), str(old_env_dir))
+                except Exception:
+                    if moved_new and target_dir.exists():
+                        shutil.rmtree(target_dir, ignore_errors=True)
+                    if backup_dir_path and backup_dir_path.exists():
+                        shutil.move(str(backup_dir_path), str(target_dir))
+                    if backup_env_path and backup_env_path.exists():
+                        shutil.move(str(backup_env_path), str(old_env_dir))
+                    raise
+
+                with write_session() as session:
+                    entity = session.exec(
+                        select(PluginEntity).where(PluginEntity.name == name)
+                    ).first()
+                    if entity is None:
+                        entity = PluginEntity(
+                            name=name,
+                            display_name=manifest.display_name,
+                            description=manifest.description,
+                            version=manifest.version,
+                            url=manifest.url or manifest.homepage,
+                            author=manifest.author,
+                            active=False,
+                            is_core=False,
+                            status="stopped",
+                            installed=True,
+                            source=source,
+                            source_url=source_url,
+                            api_version=manifest.api_version,
+                            requirements_hash=new_req_hash,
+                        )
+                        session.add(entity)
+                    else:
+                        entity.display_name = manifest.display_name
+                        entity.description = manifest.description
+                        entity.version = manifest.version
+                        entity.url = manifest.url or manifest.homepage
+                        entity.author = manifest.author
+                        entity.is_core = False
+                        entity.installed = True
+                        entity.source = source
+                        entity.source_url = source_url
+                        entity.api_version = manifest.api_version
+                        entity.requirements_hash = new_req_hash
+                        entity.active = keep_active
+                        entity.status = "stopped"
+                        entity.error_message = None
+                        session.add(entity)
+                self._manifests[name] = manifest
+
+                if keep_active:
+                    if not self._start_single_plugin(name):
+                        # Откатываем обновление активного плагина.
+                        error = PluginRepository.get_plugin_by_name(name)
+                        error_msg = error.error_message if error else "failed to start"
+                        try:
+                            self._hosts.pop(name, None)
+                            self._plugins.pop(name, None)
+                            if target_dir.exists():
+                                shutil.rmtree(target_dir, ignore_errors=True)
+                            if backup_dir_path and backup_dir_path.exists():
+                                shutil.move(str(backup_dir_path), str(target_dir))
+                            new_env = self.envs_dir / name
+                            if new_env.exists():
+                                shutil.rmtree(new_env, ignore_errors=True)
+                            if backup_env_path and backup_env_path.exists():
+                                shutil.move(str(backup_env_path), str(old_env_dir))
+                            if old_manifest:
+                                self._manifests[name] = old_manifest
+                            else:
+                                self._manifests.pop(name, None)
+                            with write_session() as session:
+                                entity = session.exec(
+                                    select(PluginEntity).where(PluginEntity.name == name)
+                                ).first()
+                                if old_entity_snapshot is None:
+                                    if entity:
+                                        session.delete(entity)
+                                elif entity:
+                                    for key, value in old_entity_snapshot.items():
+                                        if key in ("id",):
+                                            continue
+                                        if hasattr(entity, key):
+                                            setattr(entity, key, value)
+                                    session.add(entity)
+                            if was_running:
+                                self._start_single_plugin(name)
+                        except Exception as rollback_error:
+                            Logger.err(f"Rollback error for {name}: {rollback_error}", LoggerType.PLUGINS)
+                        raise PluginInstallError(f"Плагин не запустился: {error_msg}")
+
+                # Успех: чистим бэкапы
+                if backup_dir_path and backup_dir_path.exists():
+                    shutil.rmtree(backup_dir_path, ignore_errors=True)
+                if backup_env_path and backup_env_path.exists():
+                    shutil.rmtree(backup_env_path, ignore_errors=True)
+                Logger.info(f"Plugin {name} {manifest.version} installed ({source})", LoggerType.PLUGINS)
+                return {
+                    "name": name,
+                    "version": manifest.version,
+                    "display_name": manifest.display_name,
+                    "source": source,
+                    "api_version": manifest.api_version,
+                }
+        except PluginInstallError:
+            raise
+        except Exception as e:
+            raise PluginInstallError(str(e))
+        finally:
+            shutil.rmtree(work_dir, ignore_errors=True)
+            if new_env_dir.exists():
+                shutil.rmtree(new_env_dir, ignore_errors=True)
+
+    def install_from_catalog(self, plugin_id: str, version: Optional[str] = None) -> Dict[str, Any]:
+        plugin, selected = self.catalog.find_plugin(plugin_id, version)
+        download_dir = self.staging_dir / "downloads"
+        download_dir.mkdir(parents=True, exist_ok=True)
+        zip_path = download_dir / f"{plugin.id}-{selected.version}-{uuid.uuid4().hex}.zip"
+        try:
+            self.catalog.download(selected, zip_path)
+            return self.install_from_zip(
+                zip_path,
+                source="store",
+                source_url=selected.download_url,
+                expected_sha256=selected.sha256,
+            )
+        finally:
+            try:
+                zip_path.unlink(missing_ok=True)
+            except Exception:
+                pass
 
     def install_plugin(self, plugin_name: str, force: bool = False) -> bool:
-        """Установка/переустановка плагина"""
-        try:
-            plugin_dir = self.plugins_dir / "custom" / plugin_name
-            if not plugin_dir.exists():
-                Logger.err(f"Plugin directory not found: {plugin_dir}", LoggerType.PLUGINS)
+        """Переустановка локального плагина из папки custom."""
+        with self._lock:
+            try:
+                plugin_dir = self.custom_dir / plugin_name
+                if not plugin_dir.is_dir():
+                    Logger.err(f"Plugin directory not found: {plugin_dir}", LoggerType.PLUGINS)
+                    return False
+                manifest = load_manifest(plugin_dir)
+                check_api_version(manifest)
+                if manifest.id != plugin_name:
+                    raise PluginInstallError("id плагина не совпадает с именем папки")
+                validate_plugin_tree(plugin_dir, manifest)
+                if force:
+                    env_dir = self.envs_dir / plugin_name
+                    if env_dir.exists():
+                        shutil.rmtree(env_dir, ignore_errors=True)
+                python_exe = self._ensure_plugin_env(plugin_name, plugin_dir, manifest)
+                run_preflight(python_exe, plugin_dir, manifest, language=translator.get_default_lang())
+                was_running = plugin_name in self._plugins and getattr(
+                    self._plugins[plugin_name], "is_running", False
+                )
+                if was_running or plugin_name in self._hosts:
+                    self._stop_single_plugin(plugin_name, mark_status=False)
+                self._manifests[plugin_name] = manifest
+                req_hash = requirements_hash(plugin_dir, manifest)
+                with write_session() as session:
+                    entity = session.exec(
+                        select(PluginEntity).where(PluginEntity.name == plugin_name)
+                    ).first()
+                    if entity is None:
+                        entity = PluginEntity(
+                            name=plugin_name,
+                            display_name=manifest.display_name,
+                            description=manifest.description,
+                            version=manifest.version,
+                            url=manifest.url or manifest.homepage,
+                            author=manifest.author,
+                            active=False,
+                            is_core=False,
+                            status="stopped",
+                            installed=True,
+                            source="local",
+                            api_version=manifest.api_version,
+                            requirements_hash=req_hash,
+                        )
+                        session.add(entity)
+                    else:
+                        entity.display_name = manifest.display_name
+                        entity.description = manifest.description
+                        entity.version = manifest.version
+                        entity.url = manifest.url or manifest.homepage
+                        entity.author = manifest.author
+                        entity.installed = True
+                        entity.is_core = False
+                        entity.api_version = manifest.api_version
+                        entity.requirements_hash = req_hash
+                        entity.status = "stopped"
+                        entity.error_message = None
+                        session.add(entity)
+                if was_running:
+                    self._start_single_plugin(plugin_name)
+                Logger.info(f"Plugin {plugin_name} reinstalled (force={force})", LoggerType.PLUGINS)
+                return True
+            except Exception as e:
+                Logger.err(f"Error installing plugin {plugin_name}: {e}", LoggerType.PLUGINS)
                 return False
 
-            # 1. Останавливаем плагин если запущен
-            if plugin_name in self._plugins:
-                self._stop_single_plugin(plugin_name)
-
-            # 2. При принудительной переустановке удаляем venv
-            env_path = plugin_dir / ".venv"
-            if force and env_path.exists():
-                shutil.rmtree(env_path)
-                Logger.info(f"Force removed environment for {plugin_name}", LoggerType.PLUGINS)
-
-            # 3. Удаляем из кэша
-            if plugin_name in self._plugin_classes:
-                del self._plugin_classes[plugin_name]
-            if plugin_name in self._plugin_envs:
-                del self._plugin_envs[plugin_name]
-
-            # 4. Загружаем плагин заново (создаст/обновит venv)
-            self.load_single_plugin(plugin_dir, False)
-
-            # 5. Обновляем БД - ставим active=False
-            dir_plugin = self._plugin_classes[plugin_name]
-            current_plugin = PluginRepository.get_plugin_by_name(plugin_name)
-
-            if current_plugin:
-                current_plugin.active = False
-                current_plugin.description = dir_plugin.plugin_config_model.description,
-                current_plugin.name = plugin_name,
-                current_plugin.author = dir_plugin.plugin_config_model.author,
-                current_plugin.url = dir_plugin.plugin_config_model.url,
-                current_plugin.version = dir_plugin.plugin_config_model.version,
-                current_plugin.status = "stopped"
-                current_plugin.is_core = dir_plugin.is_core
-                PluginRepository.update_plugin(current_plugin.id, current_plugin)
-            else:
-                # Создаем новую запись если плагина нет в БД
-                new_plugin = PluginModel(
-                    name=plugin_name,
-                    display_name=dir_plugin.plugin_config_model.display_name,
-                    version=dir_plugin.plugin_config_model.version,
-                    url=dir_plugin.plugin_config_model.url,
-                    author=dir_plugin.plugin_config_model.author,
-                    active=False,
-                    description=dir_plugin.plugin_config_model.description,
-                    status="stopped"
-                )
-                PluginRepository.create_plugin(new_plugin)
-
-            Logger.info(f"Plugin {plugin_name} installed successfully (force={force})", LoggerType.PLUGINS)
-            return True
-
-        except Exception as e:
-            Logger.err(f"Error installing plugin {plugin_name}: {str(e)}", LoggerType.PLUGINS)
-            return False
-
-    def uninstall_plugin(self, plugin_name: str) -> bool:
-        """Удаление плагина (деактивация в БД и очистка окружения)"""
-        try:
-            # 1. Останавливаем плагин если запущен
-            if plugin_name in self._plugins:
-                self._stop_single_plugin(plugin_name)
-
-            # 2. Устанавливаем active=False в БД
-            with write_session() as session:
-                plugin_entity = session.exec(
-                    select(PluginEntity).where(PluginEntity.name == plugin_name)
-                ).first()
-
-                if plugin_entity:
-                    plugin_entity.active = False
-                    plugin_entity.status = "uninstalled"
-                    session.add(plugin_entity)
-                    session.commit()
-
-            # 3. Удаляем из кэша сервиса
-            if plugin_name in self._plugin_classes:
-                del self._plugin_classes[plugin_name]
-            if plugin_name in self._plugin_envs:
-                del self._plugin_envs[plugin_name]
+    def uninstall_plugin(self, plugin_name: str, purge: bool = False) -> bool:
+        with self._lock:
+            plugin = PluginRepository.get_plugin_by_name(plugin_name)
+            if not plugin:
+                raise PluginInstallError("Плагин не найден")
+            if plugin.is_core or plugin_name in self._plugin_classes:
+                raise PluginInstallError("Core-плагины нельзя удалять")
+            if purge:
+                devices = DeviceRepository.get_device_by_plugin_id(plugin.id) or []
+                if devices:
+                    raise PluginInstallError(
+                        "Нельзя удалить плагин и все данные: к нему привязаны устройства. "
+                        "Сначала отключите правила и удалите связанные устройства."
+                    )
+            if plugin_name in self._plugins or plugin_name in self._hosts:
+                self._stop_single_plugin(plugin_name, mark_status=False)
+            plugin_dir = self.custom_dir / plugin_name
+            if plugin_dir.exists():
+                shutil.rmtree(plugin_dir, ignore_errors=True)
+            env_dir = self.envs_dir / plugin_name
+            if env_dir.exists():
+                shutil.rmtree(env_dir, ignore_errors=True)
+            self._manifests.pop(plugin_name, None)
+            self._plugin_classes.pop(plugin_name, None)
+            self._plugin_envs.pop(plugin_name, None)
             widget_registry.unregister_plugin(plugin_name)
-
-            # 4. Удаляем виртуальное окружение
-            plugin_dir = self.plugins_dir / "custom" / plugin_name
-            env_path = plugin_dir / ".venv"
-            if env_path.exists():
-                shutil.rmtree(env_path)
-                Logger.info(f"Removed environment for {plugin_name}", LoggerType.PLUGINS)
-
-            Logger.info(f"Plugin {plugin_name} uninstalled successfully", LoggerType.PLUGINS)
+            if purge:
+                with write_session() as session:
+                    entity = session.exec(
+                        select(PluginEntity).where(PluginEntity.name == plugin_name)
+                    ).first()
+                    if entity:
+                        session.delete(entity)
+            else:
+                with write_session() as session:
+                    entity = session.exec(
+                        select(PluginEntity).where(PluginEntity.name == plugin_name)
+                    ).first()
+                    if entity:
+                        entity.installed = False
+                        entity.active = False
+                        entity.status = "not_installed"
+                        entity.error_message = None
+                        session.add(entity)
+            Logger.info(
+                f"Plugin {plugin_name} uninstalled ({'purge' if purge else 'keep data'})",
+                LoggerType.PLUGINS,
+            )
             return True
 
-        except Exception as e:
-            Logger.err(f"Error uninstalling plugin {plugin_name}: {str(e)}", LoggerType.PLUGINS)
-            return False
+    def get_available_plugins(self) -> List[Dict[str, Any]]:
+        result = []
+        if not self.custom_dir.exists():
+            return result
+        for plugin_dir in self.custom_dir.iterdir():
+            if not plugin_dir.is_dir() or plugin_dir.name.startswith("."):
+                continue
+            existing = PluginRepository.get_plugin_by_name(plugin_dir.name)
+            if existing and existing.installed:
+                continue
+            try:
+                manifest = load_manifest(plugin_dir)
+            except Exception:
+                continue
+            result.append(
+                {
+                    "name": manifest.id,
+                    "display_name": manifest.display_name,
+                    "version": manifest.version,
+                    "description": manifest.description,
+                    "author": manifest.author,
+                    "path": str(plugin_dir),
+                    "can_install": True,
+                }
+            )
+        return result
 
     def download_install_plugin(self, url: str) -> bool:
-        """Заглушка для будущей реализации установки плагина по URL"""
-        Logger.info(f"Download install from URL would be implemented: {url}", LoggerType.PLUGINS)
-        return False
+        """Установка плагина по прямой ссылке на ZIP."""
+        import urllib.request
+        import uuid as _uuid
+        download_dir = self.staging_dir / "downloads"
+        download_dir.mkdir(parents=True, exist_ok=True)
+        dest = download_dir / f"download-{_uuid.uuid4().hex}.zip"
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "umni-ecosystem-backend"})
+            with urllib.request.urlopen(request, timeout=30) as response, open(dest, "wb") as output:
+                shutil.copyfileobj(response, output)
+            self.install_from_zip(dest, source="url", source_url=url)
+            return True
+        except Exception as e:
+            Logger.err(f"Download install failed: {e}", LoggerType.PLUGINS)
+            return False
+        finally:
+            try:
+                dest.unlink(missing_ok=True)
+            except Exception:
+                pass

@@ -38,6 +38,11 @@ class PluginModel(BaseModel):
     status: str
     error_message: Optional[str] = None
     is_core: bool = False
+    installed: bool = True
+    source: str = "local"
+    source_url: Optional[str] = None
+    api_version: Optional[int] = None
+    requirements_hash: Optional[str] = None
 
     @property
     def directory(self):

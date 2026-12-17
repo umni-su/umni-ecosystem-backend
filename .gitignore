@@ -34,3 +34,7 @@ logs
 .ecosystem.key
 
 opencode.json
+plugins/.envs/
+plugins/.staging/
+plugins/.backup/
+plugins/.cache/
