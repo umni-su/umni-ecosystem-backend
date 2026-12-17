@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     STORAGE_CHECK_INTERVAL: int = 30
 
     # Магазин плагинов
-    PLUGIN_CATALOG_URL: str = 'https://raw.githubusercontent.com/umni-su/umni-ecosystem-plugins/main/index.json'
+    PLUGIN_CATALOG_URL: str = 'https://raw.githubusercontent.com/umni-su/umni-ecosystem-plugins/refs/heads/main/index.json'
     PLUGIN_CATALOG_TTL: int = 300
 
     # Backup
