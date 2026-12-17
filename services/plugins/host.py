@@ -312,6 +312,8 @@ class PluginHost:
         )
 
     def stop_plugin(self, timeout: float = 15.0) -> None:
+        # Плановое выключение: обрыв соединения во время остановки — не «worker lost».
+        self._closing = True
         if self._connection is not None and not self._connection.closed:
             try:
                 self.call("stop", timeout=timeout)
@@ -392,7 +394,10 @@ class PluginHost:
         self._lost_reported = True
         if self.on_lost is not None:
             try:
-                self.on_lost(self.plugin_name, self._tail())
+                rc = self._process.poll() if self._process is not None else None
+                tail = self._tail()
+                details = f"{tail} (exit={rc})" if tail else f"(exit={rc})"
+                self.on_lost(self.plugin_name, details)
             except Exception:
                 pass
 
