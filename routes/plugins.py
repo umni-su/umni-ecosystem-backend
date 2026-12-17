@@ -421,6 +421,26 @@ async def get_plugin_logo(
         raise HTTPException(status_code=500, detail="Failed to get plugin logo")
 
 
+@plugins.get("/{plugin_name}/readme")
+async def get_plugin_readme(
+    plugin_name: str,
+    user: Annotated[UserResponseOut, Depends(Auth.get_current_active_user)],
+):
+    service = _plugin_service()
+    plugin = PluginRepository.get_plugin_by_name(plugin_name)
+    if not plugin:
+        raise HTTPException(status_code=404, detail="Plugin not found")
+    plugin_dir = service.plugins_dir / plugin.directory / plugin_name
+    readme_path = plugin_dir / "README.md"
+    if not readme_path.is_file():
+        raise HTTPException(status_code=404, detail="README not found")
+    try:
+        return {"content": readme_path.read_text(encoding="utf-8")}
+    except Exception as e:
+        Logger.err(f"Error reading README for {plugin_name}: {e}", LoggerType.PLUGINS)
+        raise HTTPException(status_code=500, detail="Failed to read plugin README")
+
+
 @plugins.post("/{plugin_id}/scan", response_model=List[DeviceScanModel])
 async def scan_plugin_devices(
     plugin_id: int,
