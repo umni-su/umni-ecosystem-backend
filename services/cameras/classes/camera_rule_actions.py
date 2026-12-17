@@ -13,8 +13,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import imutils
-
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from classes.rules.rule_context import RuleArtifact, public_event_url, public_media_url
@@ -24,6 +22,7 @@ from repositories.camera_events_repository import CameraEventsRepository
 from repositories.camera_repository import CameraRepository
 from services.cameras.classes.camera_stream import CameraStream
 from services.cameras.classes.stream_registry import StreamRegistry
+from services.cameras.utils.cameras_helpers import resize_width
 
 
 class CameraRuleActions:
@@ -52,7 +51,7 @@ class CameraRuleActions:
         if frame is None:
             return False, f"[{camera.name}] Camera frame is empty", None
 
-        resized_frame = imutils.resize(frame, width=640)
+        resized_frame = resize_width(frame, 640)
         original = CameraStorage.take_rule_screenshot(camera, frame, prefix='O')
         resized = CameraStorage.take_rule_screenshot(camera, resized_frame, prefix='R')
         event = CameraEventsRepository.add_rule_screenshot_event(
@@ -93,7 +92,7 @@ class CameraRuleActions:
             frame = stream.get_snapshot()
             if frame is None:
                 return None
-            resized_frame = imutils.resize(frame, width=640)
+            resized_frame = resize_width(frame, 640)
             original = CameraStorage.take_rule_screenshot(camera, frame, prefix='O')
             resized = CameraStorage.take_rule_screenshot(camera, resized_frame, prefix='R')
             event = CameraEventsRepository.start_rule_recording_event(

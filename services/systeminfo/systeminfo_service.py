@@ -50,6 +50,10 @@ class SysteminfoService(BaseService):
     hostname: str = ''
     platform_name: str = ''
     load_avg: list[float] = []
+    process_memory: int = 0
+    process_memory_values: list[int] = []
+    process_memory_timestamps: list[int] = []
+    _process: psutil.Process | None = None
     _net_prev = None
     _net_prev_time: float | None = None
 
@@ -59,6 +63,7 @@ class SysteminfoService(BaseService):
         self.cpu.cores = psutil.cpu_count(logical=True) or 0
         self.hostname = socket.gethostname()
         self.platform_name = platform.platform()
+        self._process = psutil.Process()
         # Первый вызов cpu_percent(interval=None) задаёт точку отсчёта.
         psutil.cpu_percent(interval=None)
         self.daemon = Daemon(self.collect_systeminfo)
@@ -71,6 +76,7 @@ class SysteminfoService(BaseService):
             self.get_cpu_stat(now)
             self.get_net_stat(now)
             self.get_load_stat()
+            self.get_process_memory_stat(now)
             SysteminfoService.info = SysteminfoModel(
                 disks=self.drives,
                 net=self.net,
@@ -80,6 +86,7 @@ class SysteminfoService(BaseService):
                 platform=self.platform_name,
                 uptime=int(time.time() - psutil.boot_time()),
                 load_avg=self.load_avg,
+                process_memory=self.process_memory,
             )
             time.sleep(1)
 
@@ -135,6 +142,16 @@ class SysteminfoService(BaseService):
             cls.load_avg = [round(value, 2) for value in psutil.getloadavg()]
         except (AttributeError, OSError):
             cls.load_avg = []
+
+    @classmethod
+    def get_process_memory_stat(cls, now: int):
+        try:
+            process = cls._process or psutil.Process()
+            cls._process = process
+            cls.process_memory = int(process.memory_info().rss)
+        except Exception:
+            cls.process_memory = 0
+        _append_history(cls.process_memory_values, cls.process_memory_timestamps, cls.process_memory, now)
 
     @classmethod
     def get_memory_stat(cls, now: int):

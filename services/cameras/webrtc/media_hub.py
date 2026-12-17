@@ -62,6 +62,16 @@ class CameraMediaHub:
         self._audio_pts = 0
         self._resampler: Optional[av.AudioResampler] = None
 
+        # Последний видео-кадр (уже отвязанный от буфера декодера).
+        # Подписчики получают только номер кадра, а масштабирование под
+        # конкретную ширину делают сами — так нет копии полного кадра на
+        # каждого зрителя в потоке декодирования.
+        self._latest_video: Optional[av.VideoFrame] = None
+        self._video_seq = 0
+        self._audio_seen = False
+        self._video_dropped = 0
+        self._audio_dropped = 0
+
     # --- Подписки ----------------------------------------------------------
 
     def has_video_subscribers(self) -> bool:
@@ -75,6 +85,47 @@ class CameraMediaHub:
     @property
     def has_subscribers(self) -> bool:
         return self.has_video_subscribers() or self.has_audio_subscribers()
+
+    @property
+    def has_audio(self) -> bool:
+        with self._lock:
+            return self._audio_seen
+
+    def video_subscriber_count(self) -> int:
+        with self._lock:
+            return len(self._video_subs)
+
+    def audio_subscriber_count(self) -> int:
+        with self._lock:
+            return len(self._audio_subs)
+
+    def stats(self) -> dict:
+        with self._lock:
+            return {
+                'video_subscribers': len(self._video_subs),
+                'audio_subscribers': len(self._audio_subs),
+                'video_dropped': self._video_dropped,
+                'audio_dropped': self._audio_dropped,
+                'video_seq': self._video_seq,
+            }
+
+    def memory_estimate_bytes(self) -> int:
+        total = 0
+        with self._lock:
+            frame = self._latest_video
+            audio_subs = list(self._audio_subs)
+            video_subs = list(self._video_subs)
+        try:
+            if frame is not None:
+                total += int(frame.width) * int(frame.height) * 3 // 2
+            # Очереди видео хранят только номера кадров, аудио — AudioFrame.
+            for queue in audio_subs:
+                for item in list(queue._queue):
+                    total += int(getattr(item, 'samples', 0)) * 4
+            total += len(video_subs) * 64
+        except Exception:
+            pass
+        return total
 
     def subscribe_video(self) -> asyncio.Queue:
         queue: asyncio.Queue = asyncio.Queue(maxsize=self._max_video_queue)
@@ -118,23 +169,55 @@ class CameraMediaHub:
         try:
             pts = int((time.monotonic() - self._clock_start) * VIDEO_CLOCK_RATE)
 
-            # Каждому зрителю — отдельный объект кадра: декодер переиспользует
-            # свой буфер, а масштаб под конкретного зрителя делает его трек
-            # в recv (ровно один раз). Здесь только отвязываемся от декодера.
-            source = frame.reformat(format='yuv420p')  # всегда новый объект
-            for index, queue in enumerate(subs):
-                # Последнему отдаём сам source, остальным — собственные копии,
-                # чтобы ни один кадр не читался/менялся двумя зрителями.
-                clone = source if index == len(subs) - 1 else source.reformat(format=source.format.name)
-                clone.pts = pts
-                clone.time_base = VIDEO_TIME_BASE
-                self._schedule_put(loop, queue, clone)
+            # Один раз отвязываемся от буфера декодера. Зрители получают
+            # только номер кадра, а копию/масштаб делают в recv под свою
+            # ширину — лишних копий полного кадра на каждого зрителя нет.
+            source = frame.reformat(format='yuv420p')
+            source.pts = pts
+            source.time_base = VIDEO_TIME_BASE
+            with self._lock:
+                self._latest_video = source
+                self._video_seq += 1
+                seq = self._video_seq
+            for queue in subs:
+                self._schedule_put(loop, queue, seq, audio=False)
         except Exception as e:
             Logger.debug(f"[webrtc][camera {self.camera_id}] publish_video failed: {e}", LoggerType.CAMERAS)
+
+    def get_video_frame(self, max_width: int = 0) -> Optional[av.VideoFrame]:
+        """Возвращает свежую копию последнего кадра в нужном размере.
+
+        Вызывается из event loop в ``HubVideoTrack.recv``. Каждый вызов
+        создаёт новый объект кадра: aiortc-энкодер мутирует метаданные кадра.
+        """
+        with self._lock:
+            source = self._latest_video
+        if source is None:
+            return None
+
+        width = max(0, int(max_width or 0))
+        target_width = source.width
+        if width and source.width > width:
+            target_width = width
+        height = round(target_width * source.height / source.width) if source.width else 0
+        if height < 2:
+            height = 2
+        height -= height % 2
+
+        pts = source.pts
+        time_base = source.time_base
+        if target_width != source.width or height != source.height:
+            frame = source.reformat(width=target_width, height=height, format='yuv420p')
+        else:
+            frame = source.reformat(format='yuv420p')
+        frame.pts = pts
+        frame.time_base = time_base
+        return frame
 
     def publish_audio(self, frame: av.AudioFrame) -> None:
         """Публикует аудио-кадр подписчикам (вызывается из потока декодирования)."""
         with self._lock:
+            self._audio_seen = True
             subs = list(self._audio_subs)
             loop = self._loop
         if not subs or loop is None or loop.is_closed():
@@ -152,27 +235,32 @@ class CameraMediaHub:
                 out.time_base = AUDIO_TIME_BASE
                 self._audio_pts += out.samples
                 for queue in subs:
-                    self._schedule_put(loop, queue, out)
+                    self._schedule_put(loop, queue, out, audio=True)
         except Exception as e:
             Logger.debug(f"[webrtc][camera {self.camera_id}] publish_audio failed: {e}", LoggerType.CAMERAS)
 
     # --- Внутреннее --------------------------------------------------------
 
-    @staticmethod
-    def _schedule_put(loop: asyncio.AbstractEventLoop, queue: asyncio.Queue, item) -> None:
+    def _schedule_put(
+            self, loop: asyncio.AbstractEventLoop, queue: asyncio.Queue, item, audio: bool
+    ) -> None:
         try:
-            loop.call_soon_threadsafe(CameraMediaHub._put_drop_oldest, queue, item)
+            loop.call_soon_threadsafe(self._put_drop_oldest, queue, item, audio)
         except RuntimeError:
             pass
 
-    @staticmethod
-    def _put_drop_oldest(queue: asyncio.Queue, item) -> None:
+    def _put_drop_oldest(self, queue: asyncio.Queue, item, audio: bool = False) -> None:
         try:
             if queue.full():
                 try:
                     queue.get_nowait()
                 except asyncio.QueueEmpty:
                     pass
+                with self._lock:
+                    if audio:
+                        self._audio_dropped += 1
+                    else:
+                        self._video_dropped += 1
             queue.put_nowait(item)
         except Exception:
             pass

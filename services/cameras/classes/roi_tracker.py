@@ -16,7 +16,6 @@
 import cv2
 import numpy as np
 from datetime import datetime
-from collections import deque
 from typing import List, Optional, Dict, Callable
 
 from classes.logger.logger_types import LoggerType
@@ -52,9 +51,9 @@ class ROITracker:
         self.camera = camera
 
         # self.rois = [ROI.model_validate(item.model_dump()) for item in self.camera.areas] or []
-        self.frame_history = deque(maxlen=5)
-        self.frame_skip = 1
-        self.frame_counter = 0
+        self._prev_gray: Optional[np.ndarray] = None
+        self._last_valid_gray: Optional[np.ndarray] = None
+        self._mask_cache: Dict[tuple[int, int, int], np.ndarray] = {}
 
         # Состояние системы
         self.recording = False
@@ -67,10 +66,10 @@ class ROITracker:
         self.threshold = 25
         self.blur_size = 3
         self.morph_size = 2
-        self.recording_extension = 5
+        self.recording_extension = max(0, int(getattr(camera, 'post_roll_seconds', 5) or 0))
+        self._kernel = np.ones((max(1, self.morph_size), max(1, self.morph_size)), np.uint8)
 
         # Защита от ложных срабатываний
-        self.last_valid_frame = None
         self.frame_validity_threshold = 20
         self.consecutive_black_frames = 0
         self.max_black_frames = 5
@@ -89,7 +88,7 @@ class ROITracker:
         self.on_recording_start: Optional[Callable[[ROIEvent], None]] = None
         self.on_recording_end: Optional[Callable[[ROIEvent], None]] = None
 
-        self.update_all_rois(self.camera.areas)
+        self.update_all_rois(self.camera.areas or [])
 
     def set_callbacks(
             self,
@@ -141,6 +140,15 @@ class ROITracker:
         self.active_movements.clear()
         self._pending_movements.clear()
 
+    def reset_frame_state(self):
+        """Сбрасывает историю кадров (например, после переподключения RTSP)."""
+        self._prev_gray = None
+        self._last_valid_gray = None
+        self.frame_diff = None
+
+    def update_post_roll(self, seconds: int) -> None:
+        self.recording_extension = max(0, int(seconds or 0))
+
     def set_advanced_settings(self,
                               max_black_frames: int = 5,
                               brightness_thresh: int = 10,
@@ -160,17 +168,12 @@ class ROITracker:
         self.global_diff_threshold = global_diff_thresh
         self.min_solidity = min_solidity
 
-    def is_frame_valid(self, frame: np.ndarray) -> bool:
-        """Расширенная проверка валидности кадра с анализом стабильности"""
-        if frame is None or frame.size == 0:
+    def _is_gray_valid(self, gray: np.ndarray) -> bool:
+        """Проверка валидности уже переведённого в grayscale кадра."""
+        if gray is None or gray.size == 0:
             return False
 
-        try:
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            avg_brightness = np.mean(gray)
-        except cv2.error as e:
-            Logger.err(f"OpenCV error: {e}")
-            return False
+        avg_brightness = float(cv2.mean(gray)[0])
 
         # Проверка на черный/белый кадр
         if avg_brightness < self.frame_validity_threshold or avg_brightness > 250:
@@ -181,24 +184,48 @@ class ROITracker:
             self.consecutive_black_frames = 0
 
             # Дополнительная проверка на "замороженный" кадр
-            if self.last_valid_frame is not None:
-                diff = cv2.absdiff(gray, cv2.cvtColor(self.last_valid_frame, cv2.COLOR_BGR2GRAY))
-                if np.mean(diff) < 1.0:  # Почти идентичные кадры
+            if self._last_valid_gray is not None:
+                diff = cv2.absdiff(gray, self._last_valid_gray)
+                if float(cv2.mean(diff)[0]) < 1.0:  # Почти идентичные кадры
                     return False
 
-            self.last_valid_frame = frame.copy()
+            self._last_valid_gray = gray.copy()
 
         return True
 
+    def is_frame_valid(self, frame: np.ndarray) -> bool:
+        """Расширенная проверка валидности кадра с анализом стабильности"""
+        if frame is None or frame.size == 0:
+            return False
+        try:
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        except cv2.error as e:
+            Logger.err(f"OpenCV error: {e}")
+            return False
+        return self._is_gray_valid(gray)
+
     def set_original_frame(self, frame: np.ndarray):
-        self.original_frame = frame.copy()
+        self.original_frame = frame
 
     def set_resized_frame(self, frame: np.ndarray):
-        self.resized_frame = frame.copy()
+        self.resized_frame = frame
 
-    def detect_changes(self, current_frame: np.ndarray, original_frame: np.ndarray) -> List[ROIDetectionEvent]:
-        """Улучшенная детекция с защитой от ложных срабатываний"""
-        if not self.is_frame_valid(current_frame):
+    def _get_mask(self, roi: ROI, width: int, height: int) -> np.ndarray:
+        key = (roi.id, width, height)
+        mask = self._mask_cache.get(key)
+        if mask is None:
+            mask = roi.get_mask(width, height)
+            self._mask_cache[key] = mask
+        return mask
+
+    def detect_changes(self, current_frame: np.ndarray, original_frame: np.ndarray) -> List[int]:
+        """Детекция движения в ROI.
+
+        Возвращает список id ROI с движением. Тяжёлые события с отрисовкой
+        кадров создаются только при смене состояния в _update_movement_states,
+        а не на каждой детекции.
+        """
+        if current_frame is None or current_frame.size == 0:
             return []
 
         self.set_original_frame(original_frame)
@@ -206,45 +233,46 @@ class ROITracker:
 
         try:
             gray = cv2.cvtColor(current_frame, cv2.COLOR_BGR2GRAY)
+        except cv2.error as e:
+            Logger.err(f"OpenCV error in detect_changes: {e}")
+            return []
+
+        if not self._is_gray_valid(gray):
+            return []
+
+        try:
             gray = cv2.GaussianBlur(gray, (self.blur_size, self.blur_size), 0)
         except cv2.error as e:
             Logger.err(f"OpenCV error in detect_changes: {e}")
             return []
 
-        if not self.frame_history:
-            self.frame_history.append(gray)
+        previous = self._prev_gray
+        self._prev_gray = gray
+        if previous is None:
             return []
 
-        # Анализ нескольких предыдущих кадров
-        frame_diffs = []
-        for prev_frame in self.frame_history:
-            diff = cv2.absdiff(gray, prev_frame)
-            frame_diffs.append(diff)
-
-        # Комбинированная разница
-        combined_diff = np.max(frame_diffs, axis=0)
-        self.frame_diff = combined_diff  # Сохраняем для визуализации
+        self.frame_diff = cv2.absdiff(gray, previous)
 
         # Адаптивный порог
-        _, threshold = cv2.threshold(combined_diff, self.threshold, 255, cv2.THRESH_BINARY)
+        _, threshold = cv2.threshold(self.frame_diff, self.threshold, 255, cv2.THRESH_BINARY)
 
         # Морфологические операции
-        kernel = np.ones((self.morph_size, self.morph_size), np.uint8)
+        kernel = self._kernel
         threshold = cv2.morphologyEx(threshold, cv2.MORPH_OPEN, kernel)
         threshold = cv2.dilate(threshold, kernel, iterations=1)
 
-        results = []
-        current_movements = set()
+        matched: set[int] = set()
+        height, width = threshold.shape[:2]
 
         for roi in self.rois:
             if not roi.options.enabled:
                 continue
 
-            mask = roi.get_mask(threshold.shape[1], threshold.shape[0])
+            mask = self._get_mask(roi, width, height)
             roi_diff = cv2.bitwise_and(threshold, mask)
 
-            # Фильтр по минимальной площади срабатывания
-            if np.sum(roi_diff) < roi.options.min_area * 0.5:  # Эмпирический коэффициент
+            # Фильтр по минимальной площади срабатывания (пиксели, не сумма 0/255)
+            if cv2.countNonZero(roi_diff) < roi.options.min_area * 0.5:
                 continue
 
             contours, _ = cv2.findContours(roi_diff, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -253,23 +281,11 @@ class ROITracker:
             if changes:
                 # Дополнительная проверка устойчивости изменений
                 if roi.id in self.active_movements or self._is_real_movement(changes, roi):
-                    current_movements.add(roi.id)
-                    results.append(
-                        ROIDetectionEvent(
-                            event=ROIEventType.ROI_DETECT_START,
-                            roi=roi,
-                            camera=self.camera,
-                            changes=changes,
-                            timestamp=datetime.now(),
-                            frame=self.draw_rois(self.resized_frame),
-                            original=self.original_frame
-                        )
-                    )
+                    matched.add(roi.id)
 
-        self._update_movement_states(current_movements)
-        self._update_recording_state(current_movements)
-        self.frame_history.append(gray)
-        return results
+        self._update_movement_states(matched)
+        self._update_recording_state(matched)
+        return list(matched)
 
     def _is_real_movement(self, changes: List[dict], roi: ROI) -> bool:
         """Проверка что изменения соответствуют реальному движению"""
@@ -365,22 +381,26 @@ class ROITracker:
             if area < settings.min_area:
                 continue
 
+            x, y, w, h = cv2.boundingRect(contour)
+            if w <= 0 or h <= 0:
+                continue
+
             # Дополнительная проверка на значимость изменения
-            # Основанная на чувствительности
-            contour_mask = np.zeros_like(self.frame_history[-1])
-            cv2.drawContours(contour_mask, [contour], -1, 255, -1)
-            mean_diff = cv2.mean(self.frame_diff, contour_mask)[0]
+            # Основанная на чувствительности. Маску считаем только в
+            # пределах bbox контура, а не на весь кадр.
+            contour_mask = np.zeros((h, w), np.uint8)
+            shifted = contour - np.array([[[x, y]]], dtype=contour.dtype)
+            cv2.drawContours(contour_mask, [shifted], -1, 255, -1)
+            mean_diff = cv2.mean(self.frame_diff[y:y + h, x:x + w], contour_mask)[0]
 
             if mean_diff < dynamic_threshold:
                 continue
 
-            x, y, w, h = cv2.boundingRect(contour)
             aspect_ratio = w / max(1, h)
-
             if not (settings.min_aspect_ratio <= aspect_ratio <= settings.max_aspect_ratio):
                 continue
 
-            solidity = self._calculate_solidity(contour)
+            solidity = self._calculate_solidity(contour, area)
             if solidity < self.min_solidity:
                 continue
 
@@ -393,11 +413,13 @@ class ROITracker:
             })
         return changes
 
-    def _calculate_solidity(self, contour) -> float:
+    def _calculate_solidity(self, contour, area: float | None = None) -> float:
         """Вычисление solidity контура"""
         hull = cv2.convexHull(contour)
         hull_area = cv2.contourArea(hull)
-        return float(cv2.contourArea(contour)) / hull_area if hull_area > 0 else 0
+        if area is None:
+            area = cv2.contourArea(contour)
+        return float(area) / hull_area if hull_area > 0 else 0
 
     def _update_recording_state(self, current_movements: set[int]) -> None:
         """Обновление состояния записи"""
@@ -456,28 +478,23 @@ class ROITracker:
         Returns:
             np.ndarray: Кадр с визуализацией
         """
-        overlay = frame.copy()
+        # Копия нужна только когда реально есть что рисовать: события
+        # создаются редко, но сохраняем исходный self.resized_frame целым.
+        active = [
+            roi for roi in self.rois
+            if roi.id in self.active_movements and (roi_id is None or roi.id == roi_id)
+        ]
+        if not active and not changes:
+            return frame
+        frame = frame.copy()
 
-        _exit = False
-
-        for roi in self.rois:
-            if _exit:
-                continue
-            if roi_id is not None:
-                if roi.id == roi_id:
-                    _exit = True
-            pts = np.array(roi.points, np.int32)
-
-            # color = (0, 0, 255) if roi.id in self.active_movements else roi.bgr_color
-            # cv2.fillPoly(overlay, [pts], color)
-
-            if roi.id in self.active_movements:
+        if active:
+            overlay = frame.copy()
+            for roi in active:
+                pts = np.array(roi.points, np.int32)
                 cv2.fillPoly(overlay, [pts], roi.bgr_color)
-                thickness = 3
-                border = (0, 255, 255)
-                cv2.polylines(overlay, [pts], True, border, thickness)
-
-        cv2.addWeighted(overlay, 0.3, frame, 0.7, 0, frame)
+                cv2.polylines(overlay, [pts], True, (0, 255, 255), 3)
+            cv2.addWeighted(overlay, 0.3, frame, 0.7, 0, frame)
 
         if changes:
             for change in changes:
@@ -502,6 +519,7 @@ class ROITracker:
         try:
             self.rois.append(ROI(**roi.model_dump()))
             self.last_movement_time[roi.id] = None
+            self._mask_cache.clear()
             return True
         except Exception as e:
             Logger.err(f"[{self.camera.name}] Ошибка валидации ROI: {e}", LoggerType.CAMERAS)
@@ -518,6 +536,7 @@ class ROITracker:
 
                     # Обновляем ROI с валидацией
                     self.rois[i] = ROI(**new_data.model_dump())
+                    self._mask_cache.clear()
 
                     # Восстанавливаем состояние активности
                     if was_active:
@@ -546,10 +565,10 @@ class ROITracker:
             for area in areas:
                 roi_data = ROI(
                     id=area.id,
-                    name=area.name,
+                    name=area.name or f'ROI {area.id}',
                     points=area.points,
                     camera_id=area.camera_id,
-                    color=area.color,
+                    color=area.color or "#29B3A85A",
                     options=ROISettings.model_validate(area.options) if area.options else ROISettings()
                 )
 
@@ -573,13 +592,14 @@ class ROITracker:
             # self.rois = validated_rois
 
             self.rois = []
+            self._mask_cache.clear()
             for area in new_rois:
                 roi = ROI(
                     id=area.id,
-                    name=area.name,
+                    name=area.name or f'ROI {area.id}',
                     points=area.points,
                     camera_id=area.camera_id,
-                    color=area.color
+                    color=area.color or "#29B3A85A"
                 )
                 if area.options is not None:
                     roi.options = ROISettings.model_validate(area.options)
@@ -601,5 +621,6 @@ class ROITracker:
                 self.rois.pop(i)
                 self.last_movement_time.pop(roi_id, None)
                 self.active_movements.discard(roi_id)
+                self._mask_cache.clear()
                 return True
         return False

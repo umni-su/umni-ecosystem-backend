@@ -14,15 +14,42 @@
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import os
+
 import cv2
-import imutils
 import numpy as np
 
+_NO_SIGNAL_RAW: np.ndarray | None = None
+_NO_SIGNAL_CACHE: dict[int, np.ndarray] = {}
 
-def get_no_signal_frame(width: int):
+
+def resize_width(frame: np.ndarray, width: int) -> np.ndarray:
+    """Уменьшает кадр до заданной ширины с сохранением пропорций."""
+    height, src_width = frame.shape[:2]
+    if src_width <= width:
+        return frame
+    ratio = width / float(src_width)
+    return cv2.resize(frame, (width, max(1, int(height * ratio))), interpolation=cv2.INTER_AREA)
+
+
+def get_no_signal_frame(width: int) -> np.ndarray:
+    """Возвращает кэшированную заглушку «нет сигнала» (копию, чтобы её можно было рисовать)."""
+    global _NO_SIGNAL_RAW
+
+    width = max(16, int(width))
+    cached = _NO_SIGNAL_CACHE.get(width)
+    if cached is not None:
+        return cached.copy()
+
     try:
-        frame = cv2.imread(os.path.abspath('static/images/no-signal.jpg'))
-        return imutils.resize(frame, width=width)
-    except Exception as e:
-        frame = np.zeros((width, width / 2, 1), dtype="uint8")
-    return frame
+        if _NO_SIGNAL_RAW is None:
+            path = os.path.abspath('static/images/no-signal.jpg')
+            _NO_SIGNAL_RAW = cv2.imread(path)
+        if _NO_SIGNAL_RAW is not None:
+            frame = resize_width(_NO_SIGNAL_RAW, width)
+        else:
+            frame = np.zeros((int(width * 9 / 16), width, 3), dtype=np.uint8)
+    except Exception:
+        frame = np.zeros((int(width * 9 / 16), width, 3), dtype=np.uint8)
+
+    _NO_SIGNAL_CACHE[width] = frame
+    return frame.copy()

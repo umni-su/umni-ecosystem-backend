@@ -802,3 +802,12 @@ msgstr "Предупреждение"
 
 msgid "Info"
 msgstr "Инфо"
+
+msgid "System"
+msgstr "Система"
+
+msgid "Application"
+msgstr "Приложение"
+
+msgid "Application RAM"
+msgstr "Память приложения"

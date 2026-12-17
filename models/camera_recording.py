@@ -16,7 +16,7 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_serializer
 
 
 class CameraRecordingModel(BaseModel):
@@ -26,3 +26,9 @@ class CameraRecordingModel(BaseModel):
     end: datetime | None = None
     duration: Optional[float] = None
     path: str | None = None
+
+    @field_serializer('start', 'end')
+    def serialize_local_datetime(self, value: datetime | None):
+        if value is not None and value.tzinfo is None:
+            return value.astimezone()
+        return value

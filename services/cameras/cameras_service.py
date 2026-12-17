@@ -24,6 +24,7 @@ from services.cameras.classes.stream_registry import StreamRegistry
 from repositories.camera_repository import CameraRepository
 from services.base_service import BaseService
 from services.cameras.classes.camera_stream import CameraStream
+from services.cameras.webrtc.media_hub import MediaHubRegistry
 
 if TYPE_CHECKING:
     from models.camera_model import CameraModelWithRelations
@@ -86,6 +87,8 @@ class CamerasService(BaseService):
                             f'[{cam_name}] Failed to sync camera stream: {e}',
                             LoggerType.CAMERAS
                         )
+                if not self._stop_event.is_set():
+                    self._drop_missing_streams({cam.id for cam in cameras})
                 error_backoff = self.poll_interval
             except Exception as e:
                 # Любая ошибка БД/цикла не должна убивать поток управления камерами
@@ -99,6 +102,23 @@ class CamerasService(BaseService):
             self._stop_event.wait(self.poll_interval)
 
         Logger.debug('Camera list task stopped', LoggerType.CAMERAS)
+
+    def _drop_missing_streams(self, known_ids: set[int]) -> None:
+        """Останавливает и убирает из реестра потоки удалённых из БД камер."""
+        for stream in StreamRegistry.get_all_streams():
+            if stream.id in known_ids:
+                continue
+            try:
+                Logger.debug(
+                    f'[{stream.camera.name}] Camera removed from database, stopping stream',
+                    LoggerType.CAMERAS
+                )
+                stream.stop()
+            except Exception as e:
+                Logger.err(f'[{stream.id}] Failed to stop removed camera stream: {e}', LoggerType.CAMERAS)
+            finally:
+                StreamRegistry.remove_stream(stream)
+                stream.unregister()
 
     def run(self):
         Logger.debug('Starting camera streams...', LoggerType.CAMERAS)

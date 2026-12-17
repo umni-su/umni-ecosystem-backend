@@ -57,40 +57,14 @@ class HubVideoTrack(VideoStreamTrack):
     async def recv(self) -> av.VideoFrame:
         if self.readyState != "live":
             raise MediaStreamError
-        frame = await self.queue.get()
 
-        width = self._target_width(frame.width)
-        height = self._target_height(frame, width)
-
-        # Кадр из hub приходит в yuv420p и нативном размере; масштаб под
-        # зрителя делаем здесь ровно один раз. Если размер уже целевой —
-        # лишний reformat/копию не создаём.
-        if frame.width != width or frame.height != height or frame.format.name != 'yuv420p':
-            pts = frame.pts
-            time_base = frame.time_base
-            frame = frame.reformat(width=width, height=height, format='yuv420p')
-            frame.pts = pts
-            frame.time_base = time_base
-        return frame
-
-    @staticmethod
-    def _copy_frame(frame: av.VideoFrame) -> av.VideoFrame:
-        copy = av.VideoFrame(width=frame.width, height=frame.height, format=frame.format.name)
-        for index, plane in enumerate(frame.planes):
-            copy.planes[index].update(bytes(plane))
-        return copy
-
-    def _target_width(self, src_width: int) -> int:
-        if self._max_width and src_width > self._max_width:
-            return self._max_width
-        return src_width
-
-    @staticmethod
-    def _target_height(frame: av.VideoFrame, width: int) -> int:
-        height = round(width * frame.height / frame.width) if frame.width else 0
-        if height < 2:
-            height = 2
-        return height - (height % 2)
+        while True:
+            await self.queue.get()
+            frame = self.hub.get_video_frame(self._max_width)
+            if frame is not None:
+                return frame
+            if self.readyState != "live":
+                raise MediaStreamError
 
     async def close(self) -> None:
         try:

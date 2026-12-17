@@ -13,6 +13,7 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import os
 from typing import Annotated
 
 import cv2
@@ -113,6 +114,19 @@ def get_streams_as_list(
     return StreamRegistry.get_streams_as_models()
 
 
+@cameras.get('/{camera_id}/metrics/history')
+def get_camera_metrics_history(
+        camera_id: int,
+        user: Annotated[UserResponseOut, Depends(check_permission("cameras:view"))],
+        minutes: int = Query(default=10, ge=1, le=60),
+):
+    camera = CameraRepository.get_camera(camera_id)
+    if camera is None:
+        raise HTTPException(status_code=404, detail="Camera not found")
+    from services.cameras.metrics_service import CameraMetricsService
+    return CameraMetricsService.get_history(camera_id, minutes)
+
+
 @cameras.put('/{camera_id}', response_model=CameraModelWithRelations)
 def update_camera(
         model: CameraBaseModel,
@@ -123,6 +137,29 @@ def update_camera(
     _validate_stream_storage(model.storage_id)
     camera = CameraRepository.update_camera(model)
     return camera
+
+
+@cameras.delete('/{camera_id}')
+def delete_camera(
+        camera_id: int,
+        user: Annotated[UserResponseOut, Depends(check_permission("cameras:delete"))]
+):
+    camera = CameraRepository.get_camera(camera_id)
+    if camera is None:
+        raise HTTPException(status_code=404, detail="Camera not found")
+
+    stream = StreamRegistry.find_by_camera_id(camera_id)
+    if stream is not None:
+        try:
+            stream.stop()
+        except Exception as e:
+            Logger.err(f"Failed to stop stream for camera {camera_id}: {e}", LoggerType.CAMERAS)
+        StreamRegistry.remove_stream(stream)
+        stream.unregister()
+
+    if not CameraRepository.delete_camera(camera_id):
+        raise HTTPException(status_code=500, detail="Failed to delete camera")
+    return SuccessResponse(success=True)
 
 
 @cameras.get('/{camera_id}', response_model=CameraModelWithRelations)
@@ -155,7 +192,11 @@ def start_camera_stream(
         user: Annotated[UserResponseOut, Depends(check_permission("cameras:update"))]
 ):
     camera = CameraRepository.get_camera(camera_id)
+    if camera is None:
+        raise HTTPException(status_code=404, detail="Camera not found")
     stream = StreamRegistry.find_by_camera(camera)
+    if stream is None:
+        raise HTTPException(status_code=404, detail="Camera stream not found")
     stream.start()
     return SuccessResponse(success=True)
 
@@ -214,6 +255,12 @@ def get_camera_events(
     return events
 
 
+def _to_local_naive(value):
+    if value is None or value.tzinfo is None:
+        return value
+    return value.astimezone().replace(tzinfo=None)
+
+
 @cameras.post('/{camera_id}/timeline', response_model=list[CameraEventBaseModel])
 def get_camera_timeline(
         camera_id: int,
@@ -221,6 +268,10 @@ def get_camera_timeline(
         user: Annotated[UserResponseOut, Depends(Auth.get_current_active_user)],
 ):
     camera = CameraRepository.get_camera(camera_id)
+    if camera is None:
+        raise HTTPException(status_code=404, detail="Camera not found")
+    params.start = _to_local_naive(params.start)
+    params.end = _to_local_naive(params.end)
     events = CameraEventsRepository.get_timeline(params, camera)
     return events
 
@@ -231,16 +282,55 @@ def get_camera_area_preview(
         type: str,
         user: Annotated[UserResponseOut, Depends(Auth.get_current_active_user)],
 ):
+    from services.cameras.utils.cameras_helpers import resize_width
     try:
         event = CameraEventsRepository.get_event(event_id)
-        if type == 'original':
-            frame = cv2.imread(event.original, cv2.IMREAD_UNCHANGED)
-        else:
-            frame = cv2.imread(event.resized, cv2.IMREAD_UNCHANGED)
+        if type == 'thumb':
+            source = event.resized or event.original
+            if not source:
+                raise HTTPException(status_code=404, detail="Screenshot not found")
+            cache_dir = os.path.join(os.path.dirname(source), 'thumbs')
+            cache_path = os.path.join(cache_dir, f'{event.id}.jpg')
+            try:
+                fresh = (
+                    os.path.exists(cache_path)
+                    and os.path.getmtime(cache_path) >= os.path.getmtime(source)
+                )
+            except OSError:
+                fresh = False
+            if not fresh:
+                frame = cv2.imread(source, cv2.IMREAD_COLOR)
+                if frame is None:
+                    raise HTTPException(status_code=404, detail="Screenshot not found")
+                thumb = resize_width(frame, 160)
+                os.makedirs(cache_dir, exist_ok=True)
+                cv2.imwrite(cache_path, thumb, [int(cv2.IMWRITE_JPEG_QUALITY), 78])
+            if not os.path.exists(cache_path):
+                raise HTTPException(status_code=500, detail="Thumbnail generation failed")
+            with open(cache_path, 'rb') as f:
+                data = f.read()
+            return Response(
+                data,
+                media_type='image/jpeg',
+                headers={
+                    'Cache-Control': 'private, max-age=86400',
+                    'Content-Disposition': f'inline; filename="{event.id}.jpg"',
+                },
+            )
+        source = event.original if type == 'original' else event.resized
+        frame = cv2.imread(source, cv2.IMREAD_UNCHANGED) if source else None
+        if frame is None:
+            raise HTTPException(status_code=404, detail="Screenshot not found")
         success, im = cv2.imencode(ext='.jpg', img=frame)
-        if success:
-            headers = {'Content-Disposition': f'inline; filename="{event.id}"'}
-            return Response(im.tobytes(), headers=headers, media_type='image/jpeg')
-        return None
+        if not success:
+            raise HTTPException(status_code=500, detail="Image encode failed")
+        headers = {
+            'Content-Disposition': f'inline; filename="{event.id}.jpg"',
+            'Cache-Control': 'private, max-age=3600',
+        }
+        return Response(im.tobytes(), headers=headers, media_type='image/jpeg')
+    except HTTPException:
+        raise
     except Exception as e:
         Logger.err(str(e), LoggerType.APP)
+        raise HTTPException(status_code=500, detail="Failed to read event preview")

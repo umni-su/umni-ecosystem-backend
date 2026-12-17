@@ -55,6 +55,10 @@ class CameraEntityBase:
     record_duration: Optional[int] = Field(
         default=None
     )
+    # Буферы записи по движению и частота детекции
+    pre_roll_seconds: int = Field(default=1, nullable=False)
+    post_roll_seconds: int = Field(default=5, nullable=False)
+    detection_interval: float = Field(default=1.0, nullable=False)
     delete_after: Optional[int] = Field(
         default=None
     )
@@ -126,7 +130,7 @@ class CameraEntity(
     )
 
     areas: list["CameraAreaEntity"] = Relationship(
-        # sa_relationship_kwargs=dict(lazy="selectin"),
+        sa_relationship_kwargs=dict(cascade="all, delete-orphan"),
         back_populates="camera")
 
     events: list["CameraEventEntity"] = Relationship(

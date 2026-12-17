@@ -1579,3 +1579,102 @@ msgstr ""
 "Restore backup #{id} will overwrite current data from this backup. Database "
 "restore is performed in place and may require an application restart. Backup"
 " history and logs will roll back to the snapshot. Continue?"
+
+msgid "No cameras yet"
+msgstr "No cameras yet"
+
+msgid "Add your first camera to start monitoring"
+msgstr "Add your first camera to start monitoring"
+
+msgid "No signal"
+msgstr "No signal"
+
+msgid "Recording is being prepared"
+msgstr "Recording is being prepared"
+
+msgid "The recording will be available automatically. Retrying..."
+msgstr "The recording will be available automatically. Retrying..."
+
+msgid "Attempt {current} of {max}"
+msgstr "Attempt {current} of {max}"
+
+msgid "Retry in {seconds}s"
+msgstr "Retry in {seconds}s"
+
+msgid "Retry now"
+msgstr "Retry now"
+
+msgid "Failed to load recording"
+msgstr "Failed to load recording"
+
+msgid "The recording is taking longer than expected"
+msgstr "The recording is taking longer than expected"
+
+msgid "Retry"
+msgstr "Retry"
+
+msgid "Event has no recording"
+msgstr "Event has no recording"
+
+msgid "Detection and clip buffers"
+msgstr "Detection and clip buffers"
+
+msgid "Pre-roll, sec"
+msgstr "Pre-roll, sec"
+
+msgid "Pre-roll starts from the nearest camera keyframe"
+msgstr "Pre-roll starts from the nearest camera keyframe"
+
+msgid "Post-roll, sec"
+msgstr "Post-roll, sec"
+
+msgid "Recording continues for this time after motion ends"
+msgstr "Recording continues for this time after motion ends"
+
+msgid "Detection interval, sec"
+msgstr "Detection interval, sec"
+
+msgid "Camera load"
+msgstr "Camera load"
+
+msgid "min"
+msgstr "min"
+
+msgid "Collecting metrics..."
+msgstr "Collecting metrics..."
+
+msgid "Camera CPU"
+msgstr "Camera CPU"
+
+msgid "Process CPU"
+msgstr "Process CPU"
+
+msgid "Camera buffers"
+msgstr "Camera buffers"
+
+msgid "Process RSS"
+msgstr "Process RSS"
+
+msgid "Download recording"
+msgstr "Download recording"
+
+msgid "Download event"
+msgstr "Download event"
+
+msgid "To event"
+msgstr "To event"
+
+msgid "No events in this time range"
+msgstr "No events in this time range"
+
+msgid "Screenshots"
+msgstr "Screenshots"
+
+msgid "Motion video"
+msgstr "Motion video"
+
+msgid "Motion screenshots"
+msgstr "Motion screenshots"
+
+msgid "sec"
+msgstr "sec"

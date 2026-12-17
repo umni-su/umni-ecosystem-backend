@@ -856,3 +856,12 @@ msgstr "Warning"
 
 msgid "Info"
 msgstr "Info"
+
+msgid "System"
+msgstr "System"
+
+msgid "Application"
+msgstr "Application"
+
+msgid "Application RAM"
+msgstr "Application RAM"

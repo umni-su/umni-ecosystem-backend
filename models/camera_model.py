@@ -34,6 +34,9 @@ class CameraBaseModel(CameraGetModel):
     alerts: bool = True
     record: bool = False
     record_duration: int | None = None
+    pre_roll_seconds: int = Field(default=1, ge=0, le=30)
+    post_roll_seconds: int = Field(default=5, ge=0, le=120)
+    detection_interval: float = Field(default=1.0, ge=0.2, le=30.0)
     record_mode: CameraRecordTypeEnum | None = None
     delete_after: int | None = None
     cover: str | None = None

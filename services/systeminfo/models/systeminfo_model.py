@@ -28,3 +28,4 @@ class SysteminfoModel(BaseModel):
     platform: str = ''
     uptime: int = 0
     load_avg: list[float] = []
+    process_memory: int = 0

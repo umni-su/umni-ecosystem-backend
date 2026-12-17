@@ -119,7 +119,9 @@ class StreamRegistry:
         # Один снимок времени на весь список: значения в ответе должны быть
         # согласованы между собой, а не посчитаны в разные моменты.
         now = time.time()
+        from services.cameras.metrics_service import CameraMetricsService
         for stream in streams:
+            metrics = CameraMetricsService.latest(stream.id) or {}
             last_frame_time = stream.last_frame_time
             has_live_frame = (
                 0 < last_frame_time
@@ -140,6 +142,33 @@ class StreamRegistry:
                         if last_frame_time else None
                     ),
                     need_skip=stream.need_skip,
+                    fps=round(float(getattr(stream, 'fps', 0.0)), 2),
+                    width=getattr(stream, 'video_width', None),
+                    height=getattr(stream, 'video_height', None),
+                    video_codec=getattr(stream, 'video_codec', None),
+                    viewers=(
+                        stream.media_hub.video_subscriber_count()
+                        if getattr(stream, 'media_hub', None) is not None
+                        else 0
+                    ),
+                    frames_decoded=int(getattr(stream, 'frames_decoded', 0)),
+                    detection_ms_last=round(float(getattr(stream, 'detection_ms_last', 0.0)), 2),
+                    detection_ms_avg=round(float(getattr(stream, 'detection_ms_avg', 0.0)), 2),
+                    recording_copy=bool(getattr(stream, '_output_video_copy', False)),
+                    uptime_sec=round(time.time() - getattr(stream, '_started_at', 0), 1)
+                    if getattr(stream, '_started_at', 0) else 0.0,
+                    analytics_source=(
+                        'secondary' if stream._secondary_analytics_ready()
+                        else 'primary' if stream.is_detection_mode()
+                        else None
+                    ),
+                    cpu_percent=float(metrics.get('cpu', 0.0)),
+                    memory_mb=float(metrics.get('memory', 0.0)),
                 )
             )
         return res
+
+    @classmethod
+    def count(cls) -> int:
+        with cls._lock:
+            return len(cls._streams)

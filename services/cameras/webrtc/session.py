@@ -64,9 +64,12 @@ class PeerSession:
 
         self.pc = RTCPeerConnection(configuration=build_rtc_configuration())
         self.video = HubVideoTrack(hub, max_width=video_max_width)
-        self.audio = HubAudioTrack(hub)
         self.pc.addTrack(self.video)
-        self.pc.addTrack(self.audio)
+        # Аудиотрек добавляем только если камера реально отдаёт звук:
+        # иначе зрителю шёл бы бесконечный поток тишины.
+        self.audio = HubAudioTrack(hub) if hub.has_audio else None
+        if self.audio is not None:
+            self.pc.addTrack(self.audio)
 
         # Обработчики регистрируются один раз здесь. Раньше они были вложены
         # внутрь set_video_width(), поэтому в обычном сценарии не
@@ -121,10 +124,11 @@ class PeerSession:
             await self.video.close()
         except Exception:
             pass
-        try:
-            await self.audio.close()
-        except Exception:
-            pass
+        if self.audio is not None:
+            try:
+                await self.audio.close()
+            except Exception:
+                pass
         try:
             await self.pc.close()
         except Exception:

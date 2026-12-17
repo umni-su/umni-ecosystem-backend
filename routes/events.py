@@ -13,14 +13,17 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import os
 import io
+import json
+import os
+import tempfile
 import zipfile
 from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Depends, Request, Query
 from fastapi.responses import FileResponse, StreamingResponse
+from starlette.background import BackgroundTask
 
 from typing import Annotated
 from classes.auth.auth import Auth
@@ -37,9 +40,89 @@ events = APIRouter(
     tags=['events']
 )
 
+NOT_READY_HEADERS = {"Retry-After": "3"}
+MIME_TYPES = {
+    '.mp4': 'video/mp4',
+    '.avi': 'video/x-msvideo',
+    '.mov': 'video/quicktime',
+}
+
+
+def _event_recording_path(event: CameraEventModel, allow_missing_finished: bool = False) -> str | None:
+    """Возвращает путь к записи события или HTTP-ошибку готовности.
+
+    allow_missing_finished=True используется для скачивания ZIP: у старых
+    событий с потерянной записью архив всё равно можно собрать из скриншотов.
+    """
+    if event.recording is None:
+        raise HTTPException(status_code=404, detail="Event has no recording")
+    video_path = event.recording.path
+    if not video_path:
+        if event.recording.end is None:
+            raise HTTPException(409, "Recording is not ready yet", headers=NOT_READY_HEADERS)
+        if allow_missing_finished:
+            return None
+        raise HTTPException(status_code=404, detail="Recording not found")
+    if not os.path.exists(video_path):
+        if event.recording.end is None:
+            raise HTTPException(409, "Recording is not ready yet", headers=NOT_READY_HEADERS)
+        if allow_missing_finished:
+            return None
+        raise HTTPException(status_code=404, detail="Video not found")
+    if os.path.getsize(video_path) == 0:
+        raise HTTPException(409, "Recording is not ready yet", headers=NOT_READY_HEADERS)
+    return video_path
+
+
+def _video_file_response(video_path: str, request: Request, attachment: bool = False) -> StreamingResponse:
+    ext = os.path.splitext(video_path)[1].lower()
+    mime_type = MIME_TYPES.get(ext, 'application/octet-stream')
+    file_size = os.path.getsize(video_path)
+    start = 0
+    end = file_size - 1
+    range_header = request.headers.get("range")
+    if range_header:
+        start, end = parse_range_header(range_header, file_size)
+    content_length = end - start + 1
+    filename = os.path.basename(video_path)
+    disposition_type = 'attachment' if attachment else 'inline'
+    headers = {
+        "Content-Range": f"bytes {start}-{end}/{file_size}",
+        "Accept-Ranges": "bytes",
+        "Content-Length": str(content_length),
+        "Content-Type": mime_type,
+        "Content-Disposition": f'{disposition_type}; filename="{filename}"',
+    }
+
+    def file_iterator():
+        with open(video_path, "rb") as f:
+            f.seek(start)
+            remaining = content_length
+            while remaining > 0:
+                chunk_size = min(1024 * 1024, remaining)
+                chunk = f.read(chunk_size)
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+                yield chunk
+
+    return StreamingResponse(
+        file_iterator(),
+        headers=headers,
+        status_code=206 if range_header else 200,
+        media_type=mime_type
+    )
+
+
+def _unlink_quiet(path: str) -> None:
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
 
 @events.get("/{event_id}", response_model=CameraEventModel)
-async def stream_video(
+async def get_event(
         event_id: int,
         user: Annotated[UserResponseOut, Depends(Auth.get_current_active_user)],
 ):
@@ -59,18 +142,12 @@ async def get_event_media_signed(
         raise HTTPException(status_code=403, detail="Invalid or expired media link")
     event = CameraEventsRepository.get_event(event_id, True)
     if kind == 'recording':
-        if event.recording is None or not event.recording.path:
-            raise HTTPException(status_code=404, detail="Event has no recording")
-        video_path = event.recording.path
-        if not os.path.exists(video_path):
-            raise HTTPException(status_code=404, detail="Video not found")
-        ext = os.path.splitext(video_path)[1].lower()
-        mime_type = {
-            '.mp4': 'video/mp4',
-            '.avi': 'video/x-msvideo',
-            '.mov': 'video/quicktime'
-        }.get(ext, 'application/octet-stream')
-        return FileResponse(video_path, media_type=mime_type, content_disposition_type="inline")
+        video_path = _event_recording_path(event)
+        return FileResponse(
+            video_path,
+            media_type=MIME_TYPES.get(os.path.splitext(video_path)[1].lower(), 'application/octet-stream'),
+            content_disposition_type="inline",
+        )
 
     file_path = event.original if kind == 'original' else event.resized
     if not file_path or not os.path.exists(file_path):
@@ -84,14 +161,23 @@ async def get_event_media_signed(
 
 
 @events.delete("/{event_id}", response_model=SuccessResponse)
-async def stream_video(
+async def delete_event(
         event_id: int,
         user: Annotated[UserResponseOut, Depends(Auth.get_current_active_user)],
 ):
-    event = CameraEventsRepository.delete_event(event_id)
-    return SuccessResponse(
-        success=event
-    )
+    deleted = CameraEventsRepository.delete_event(event_id)
+    return SuccessResponse(success=deleted)
+
+
+@events.get("/{event_id}/download/recording")
+async def download_event_recording(
+        event_id: int,
+        request: Request,
+        user: Annotated[UserResponseOut, Depends(Auth.validate_token)],
+):
+    event = CameraEventsRepository.get_event(event_id, True)
+    video_path = _event_recording_path(event)
+    return _video_file_response(video_path, request, attachment=True)
 
 
 @events.get("/{event_id}/download")
@@ -99,53 +185,60 @@ async def download_camera_event(
         event_id: int,
         user: Annotated[UserResponseOut, Depends(Auth.validate_token)],
 ):
+    event = CameraEventsRepository.get_event(event_id, True)
+
+    files: list[tuple[Path, str]] = []
+    for path_value, arcname in (
+        (event.resized, 'screenshot.jpg'),
+        (event.original, 'original.jpg'),
+    ):
+        if path_value and os.path.exists(path_value):
+            files.append((Path(path_value), arcname))
+
+    recording_path = None
+    if event.recording is not None:
+        recording_path = _event_recording_path(event, allow_missing_finished=True)
+        if recording_path:
+            files.append((Path(recording_path), os.path.basename(recording_path)))
+
+    if not files and recording_path is None:
+        raise HTTPException(status_code=404, detail="Event files not found")
+
+    metadata = {
+        'event_id': event.id,
+        'camera_id': event.camera.id if event.camera else None,
+        'camera_name': event.camera.name if event.camera else None,
+        'area_id': event.area_id,
+        'type': event.type.value if hasattr(event.type, 'value') else event.type,
+        'action': event.action.value if hasattr(event.action, 'value') else event.action,
+        'start': event.start.isoformat() if event.start else None,
+        'end': event.end.isoformat() if event.end else None,
+        'duration': event.duration,
+        'recording_included': recording_path is not None,
+        'recording_path': event.recording.path if event.recording else None,
+        'recording_start': event.recording.start.isoformat() if event.recording and event.recording.start else None,
+        'recording_end': event.recording.end.isoformat() if event.recording and event.recording.end else None,
+    }
+
+    temp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.zip')
+    temp_path = temp_file.name
+    temp_file.close()
     try:
-        event = CameraEventsRepository.get_event(event_id, True)
+        with zipfile.ZipFile(temp_path, 'w', zipfile.ZIP_DEFLATED, compresslevel=1) as zip_file:
+            for file_path, arcname in files:
+                zip_file.write(file_path, arcname=arcname)
+            zip_file.writestr('event.json', json.dumps(metadata, ensure_ascii=False, indent=2))
+    except Exception:
+        _unlink_quiet(temp_path)
+        raise
 
-        # Предположим, у нас есть пути к файлам события
-        screenshot_path = Path(event.resized)
-        original_path = Path(event.original)
-        recording_path = None
-        if event.recording is not None:
-            recording_path = Path(event.recording.path)
-
-            # Проверяем существование файлов
-            if not recording_path.exists():
-                raise HTTPException(status_code=404, detail="Recording file not found")
-
-        # Проверяем остальные файлы, если нужен zip
-        if not (screenshot_path.exists() and original_path.exists()):
-            raise HTTPException(status_code=404, detail="Some event files not found")
-
-        # Создаем zip-архив в памяти
-        zip_buffer = io.BytesIO()
-        with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as zip_file:
-            # Добавляем файлы в архив
-            zip_file.write(screenshot_path, arcname=os.path.basename(screenshot_path))
-            zip_file.write(original_path, arcname=os.path.basename(original_path))
-            if recording_path is not None:
-                zip_file.write(recording_path, arcname=os.path.basename(recording_path))
-
-        # Перемещаем указатель в начало буфера
-        zip_buffer.seek(0)
-
-        name = datetime.now().strftime(f'Cam-{event.camera.id}-Event-{event.id}-%Y-%m-%d_%H-%M-%S-%f')
-
-        # Возвращаем архив как поток
-        return StreamingResponse(
-            zip_buffer,
-            media_type="application/zip",
-            headers={
-                "Content-Disposition": f"attachment; filename={name}.zip",
-                "Content-Length": str(zip_buffer.getbuffer().nbytes)
-            }
-        )
-    except Exception as e:
-        Logger.err(f'Error download event {str(e)}', LoggerType.APP)
-        raise HTTPException(
-            status_code=500,
-            detail='Error download event'
-        )
+    name = f"Cam-{event.camera.id if event.camera else 'x'}-Event-{event.id}-{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.zip"
+    return FileResponse(
+        temp_path,
+        media_type='application/zip',
+        filename=name,
+        background=BackgroundTask(_unlink_quiet, temp_path),
+    )
 
 
 @events.get("/{event_id}/play")
@@ -157,55 +250,8 @@ async def stream_video(
     event = CameraEventsRepository.get_event(event_id, True)
     if not event or not event.recording:
         raise HTTPException(status_code=404, detail="Event has no recording")
-
-    video_path = event.recording.path
-
-    if not os.path.exists(video_path):
-        raise HTTPException(status_code=404, detail="Video not found")
-
-    # Добавляем проверку MIME-типа
-    ext = os.path.splitext(video_path)[1].lower()
-    mime_type = {
-        '.mp4': 'video/mp4',
-        '.avi': 'video/x-msvideo',
-        '.mov': 'video/quicktime'
-    }.get(ext, 'application/octet-stream')
-
-    file_size = os.path.getsize(video_path)
-    start = 0
-    end = file_size - 1
-
-    range_header = request.headers.get("range")
-    if range_header:
-        start, end = parse_range_header(range_header, file_size)
-
-    content_length = end - start + 1
-    headers = {
-        "Content-Range": f"bytes {start}-{end}/{file_size}",
-        "Accept-Ranges": "bytes",
-        "Content-Length": str(content_length),
-        "Content-Type": mime_type,
-        "Content-Disposition": "inline"  # Важно для воспроизведения в браузере
-    }
-
-    def file_iterator():
-        with open(video_path, "rb") as f:
-            f.seek(start)
-            remaining = content_length
-            while remaining > 0:
-                chunk_size = min(1024 * 1024, remaining)  # 1MB chunks
-                chunk = f.read(chunk_size)
-                if not chunk:
-                    break
-                remaining -= len(chunk)
-                yield chunk
-
-    return StreamingResponse(
-        file_iterator(),
-        headers=headers,
-        status_code=206 if range_header else 200,
-        media_type=mime_type
-    )
+    video_path = _event_recording_path(event)
+    return _video_file_response(video_path, request, attachment=False)
 
 
 def parse_range_header(range_header: str, file_size: int) -> tuple:

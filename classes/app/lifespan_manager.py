@@ -30,6 +30,7 @@ from classes.notifications.via.matrix_notification import MatrixNotification
 from classes.notifications.via.telegram_notification import TelegramNotification
 from entities.enums.notification_type_enum import NotificationTypeEnum
 from services.cameras.cameras_service import CamerasService
+from services.cameras.metrics_service import CameraMetricsService
 from services.cameras.classes.camera_notifier import CameraNotifier
 from services.cameras.classes.stream_registry import StreamRegistry, StreamState
 from services.cameras.webrtc.manager import WebRTCManager
@@ -122,7 +123,11 @@ class LifespanManager:
         except Exception as e:
             Logger.err(f"Error stopping rule task manager: {e}", LoggerType.APP)
 
-        # 6. Останавливаем пул нотификаций камер
+        # 6. Останавливаем пул нотификаций камер и сбор метрик
+        try:
+            CameraMetricsService.stop()
+        except Exception as e:
+            Logger.err(f"Error stopping camera metrics: {e}", LoggerType.APP)
         try:
             CameraNotifier.shutdown()
         except Exception as e:
@@ -154,6 +159,7 @@ class LifespanManager:
         self._shutting_down = False
         self._shutdown_done = False
         CamerasService.start_polling()
+        CameraMetricsService.start()
         self._setup_signal_handlers()
         StreamRegistry.set_state(StreamState.RUNNING)
 

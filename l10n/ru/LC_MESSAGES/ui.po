@@ -1785,3 +1785,99 @@ msgstr ""
 "Восстановление БД выполняется на месте и может потребовать перезапуска "
 "приложения. История резервных копий и логи откатятся к моменту снимка. "
 "Продолжить?"
+
+msgid "No cameras yet"
+msgstr "Камер пока нет"
+
+msgid "Add your first camera to start monitoring"
+msgstr "Добавьте вашу первую камеру, чтобы начать мониторинг"
+
+msgid "Recording is being prepared"
+msgstr "Запись ещё формируется"
+
+msgid "The recording will be available automatically. Retrying..."
+msgstr "Запись станет доступна автоматически. Пробуем снова..."
+
+msgid "Attempt {current} of {max}"
+msgstr "Попытка {current} из {max}"
+
+msgid "Retry in {seconds}s"
+msgstr "Повтор через {seconds} с"
+
+msgid "Retry now"
+msgstr "Повторить сейчас"
+
+msgid "Failed to load recording"
+msgstr "Не удалось загрузить запись"
+
+msgid "The recording is taking longer than expected"
+msgstr "Запись формируется дольше обычного"
+
+msgid "Retry"
+msgstr "Повторить"
+
+msgid "Event has no recording"
+msgstr "У события нет записи"
+
+msgid "Detection and clip buffers"
+msgstr "Буферы детекции и клипов"
+
+msgid "Pre-roll, sec"
+msgstr "Преролл, сек"
+
+msgid "Pre-roll starts from the nearest camera keyframe"
+msgstr "Преролл начинается от ближайшего ключевого кадра камеры"
+
+msgid "Post-roll, sec"
+msgstr "Постролл, сек"
+
+msgid "Recording continues for this time after motion ends"
+msgstr "Запись продолжается столько секунд после окончания движения"
+
+msgid "Detection interval, sec"
+msgstr "Интервал детекции, сек"
+
+msgid "Camera load"
+msgstr "Нагрузка камеры"
+
+msgid "min"
+msgstr "мин"
+
+msgid "Collecting metrics..."
+msgstr "Сбор метрик..."
+
+msgid "Camera CPU"
+msgstr "CPU камеры"
+
+msgid "Process CPU"
+msgstr "CPU процесса"
+
+msgid "Camera buffers"
+msgstr "Буферы камеры"
+
+msgid "Process RSS"
+msgstr "RSS процесса"
+
+msgid "Download recording"
+msgstr "Скачать запись"
+
+msgid "Download event"
+msgstr "Скачать событие"
+
+msgid "To event"
+msgstr "К событию"
+
+msgid "No events in this time range"
+msgstr "Нет событий в этом диапазоне"
+
+msgid "Screenshots"
+msgstr "Скриншоты"
+
+msgid "Motion video"
+msgstr "Видео по движению"
+
+msgid "Motion screenshots"
+msgstr "Скриншоты по движению"
+
+msgid "sec"
+msgstr "с"

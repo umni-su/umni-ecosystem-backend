@@ -71,7 +71,8 @@ async def health_check():
     return {
         "status": "healthy",
         "shutting_down": lifespan_manager.is_shutting_down,
-        "stream_state": StreamRegistry.get_state().value
+        "stream_state": StreamRegistry.get_state().value,
+        "streams": StreamRegistry.count()
     }
 
 

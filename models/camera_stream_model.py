@@ -31,3 +31,17 @@ class CameraStreamModel(BaseModel):
     # Секунды с последнего кадра; None, если кадров ещё не было
     last_frame_age_sec: float | None = Field(default=None)
     need_skip: bool = Field(default=False)
+    # Метрики потока для диагностики и UI
+    fps: float = Field(default=0.0)
+    width: int | None = Field(default=None)
+    height: int | None = Field(default=None)
+    video_codec: str | None = Field(default=None)
+    viewers: int = Field(default=0)
+    frames_decoded: int = Field(default=0)
+    detection_ms_last: float = Field(default=0.0)
+    detection_ms_avg: float = Field(default=0.0)
+    recording_copy: bool = Field(default=False)
+    uptime_sec: float = Field(default=0.0)
+    analytics_source: str | None = Field(default=None)
+    cpu_percent: float = Field(default=0.0)
+    memory_mb: float = Field(default=0.0)

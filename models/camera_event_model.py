@@ -15,7 +15,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_serializer
 
 from entities.enums.camera_record_type_enum import CameraRecordTypeEnum
 from models.camera_area_model import CameraAreaModel
@@ -45,6 +45,12 @@ class CameraEventBaseModel(CameraEventModelRelations):
     duration: float | None = None
     start: datetime | None = Field(default=None)
     end: datetime | None = Field(default=None)
+
+    @field_serializer('start', 'end')
+    def serialize_local_datetime(self, value: datetime | None):
+        if value is not None and value.tzinfo is None:
+            return value.astimezone()
+        return value
 
 
 class CameraEventModel(CameraEventBaseModel):

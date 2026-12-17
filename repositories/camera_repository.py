@@ -99,6 +99,19 @@ class CameraRepository(BaseRepository):
                 Logger.err(str(e))
 
     @classmethod
+    def delete_camera(cls, camera_id: int) -> bool:
+        with write_session() as sess:
+            try:
+                camera = sess.get(CameraEntity, camera_id)
+                if camera is None:
+                    return False
+                sess.delete(camera)
+                return True
+            except Exception as e:
+                Logger.err(str(e), LoggerType.APP)
+                return False
+
+    @classmethod
     def set_online(cls, camera_id: int, online: bool = True):
         result = None
         changed = False
@@ -137,6 +150,9 @@ class CameraRepository(BaseRepository):
             camera.record = model.record
             camera.record_mode = None if model.record_mode is None else model.record_mode.value
             camera.record_duration = model.record_duration
+            camera.pre_roll_seconds = model.pre_roll_seconds
+            camera.post_roll_seconds = model.post_roll_seconds
+            camera.detection_interval = model.detection_interval
             camera.delete_after = model.delete_after
             camera.location_id = model.location_id
             if model.protocol is not CameraProtocolEnum.USB:

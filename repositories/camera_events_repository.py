@@ -17,18 +17,18 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 import numpy as np
-import imutils
 from sqlmodel import select, col
 from fastapi import HTTPException
 
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from classes.storages.camera_storage import CameraStorage
+from services.cameras.utils.cameras_helpers import resize_width
 from database.session import write_session, read_session
 from entities.camera_event import CameraEventEntity
 from entities.camera_recording import CameraRecordingEntity
 from entities.enums.camera_record_type_enum import CameraRecordTypeEnum
-from models.camera_event_model import CameraEventModel
+from models.camera_event_model import CameraEventModel, CameraEventBaseModel
 from models.pagination_model import EventsPageParams, EventsPageType, TimelineParams
 from repositories.base_repository import BaseRepository
 from services.cameras.classes.roi_tracker import ROIEventType
@@ -61,7 +61,7 @@ class CameraEventsRepository(BaseRepository):
                 if camera.record_mode == CameraRecordTypeEnum.VIDEO:
                     has_record = True
                     action = ROIEventType.STATIC_VIDEO
-                resized = imutils.resize(frame, width=640)
+                resized = resize_width(frame, 640)
 
                 original_file = CameraStorage.take_screenshot(camera, frame).full_path
                 resized_file = CameraStorage.take_screenshot(camera, resized).full_path
@@ -185,6 +185,24 @@ class CameraEventsRepository(BaseRepository):
                 Logger.err(f"Error updating recording path: {e}", LoggerType.APP)
 
     @classmethod
+    def update_active_recording_path(cls, camera_id: int, path: str | None):
+        """Проставляет path последней записи камеры, если он ещё не задан."""
+        if not path:
+            return
+        with write_session() as session:
+            try:
+                record = session.exec(
+                    select(CameraRecordingEntity)
+                    .where(CameraRecordingEntity.camera_id == camera_id)
+                    .order_by(col(CameraRecordingEntity.id).desc())
+                ).first()
+                if record is not None and not record.path:
+                    record.path = path
+                    session.add(record)
+            except Exception as e:
+                Logger.err(f"Error updating active recording path: {e}", LoggerType.APP)
+
+    @classmethod
     def finish_rule_recording(
             cls,
             event_id: int,
@@ -304,17 +322,34 @@ class CameraEventsRepository(BaseRepository):
     def get_timeline(cls, params: TimelineParams, camera: "CameraModelWithRelations"):
         with read_session() as sess:
             try:
+                from sqlalchemy import and_, or_
+                from sqlalchemy.orm import selectinload
                 query = (
                     select(CameraEventEntity)
                     .where(CameraEventEntity.camera_id == camera.id)
-                    .where(CameraEventEntity.start >= params.start)
-                    .where(CameraEventEntity.end <= params.end)
+                    .where(CameraEventEntity.start <= params.end)
+                    .where(
+                        or_(
+                            CameraEventEntity.end >= params.start,
+                            and_(
+                                CameraEventEntity.end.is_(None),
+                                CameraEventEntity.start >= params.start,
+                            ),
+                        )
+                    )
+                    .options(
+                        selectinload(CameraEventEntity.area),
+                        selectinload(CameraEventEntity.recording),
+                        selectinload(CameraEventEntity.camera),
+                    )
+                    .order_by(CameraEventEntity.start.asc())
+                    .limit(2000)
                 )
 
                 timeline_entries = sess.exec(query).all()
                 return [
-                    CameraEventModel.model_validate(
-                        ev.to_dict()
+                    CameraEventBaseModel.model_validate(
+                        ev.to_dict(include_relationships=True)
                     )
                     for ev in timeline_entries
                 ]

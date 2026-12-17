@@ -39,7 +39,7 @@ from models.camera_event_model import CameraEventBaseModel
 from models.camera_recording import CameraRecordingModel
 from models.enums.log_code import LogCode
 from models.log_model import LogEntityCode
-
+from repositories.camera_events_repository import CameraEventsRepository
 from services.cameras.classes.roi_tracker import ROIDetectionEvent, ROIRecordEvent, ROIEventType
 
 if TYPE_CHECKING:
@@ -231,9 +231,9 @@ class CameraNotifier:
                     # sess.add(recording)
                     if event_entity.recording is None:
                         event_entity.recording = recording
-                    # Создаем поток записи движения
-                    stream.destroy_output_container()
-                    stream.create_output_container(CameraStorage.video_detections_path(stream.camera))
+                    # Контейнер записи открывает сам поток камеры
+                    # (handle_recording_start) — так он остаётся в одном
+                    # потоке с mux и получает преролл из ring-buffer.
                 else:
                     event_entity.camera_recording_id = founded_record.id
 
@@ -264,6 +264,12 @@ class CameraNotifier:
                 )
             )
             if new_record and recording is not None:
+                # Путь к файлу мог уже появиться (контейнер открывается в
+                # потоке камеры сразу при старте записи) — сохраняем его,
+                # чтобы активное событие можно было воспроизвести до завершения.
+                record_path = getattr(stream, 'output_file', None)
+                if record_path:
+                    CameraEventsRepository.update_recording_path(recording.id, record_path)
                 recording_model = CameraRecordingModel.model_validate(
                     recording.to_dict()
                 )

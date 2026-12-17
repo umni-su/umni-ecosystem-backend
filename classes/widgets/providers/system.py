@@ -15,6 +15,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field
 
+from classes.l10n.l10n import _
 from classes.widgets.base import (
     WidgetContext,
     WidgetOptions,
@@ -116,7 +117,7 @@ class SystemMetricProvider(WidgetProvider):
             SystemMetricEnum.MEMORY: 'RAM',
             SystemMetricEnum.SWAP: 'Swap',
         }
-        return {
+        result = {
             'title': metric_titles[options.metric],
             'points': points,
             'value': round(float(current or 0), 2),
@@ -124,6 +125,29 @@ class SystemMetricProvider(WidgetProvider):
             'axis_min': 0,
             'axis_max': 100,
         }
+        if options.metric == SystemMetricEnum.MEMORY:
+            app_points = _series(
+                SysteminfoService.process_memory_values,
+                SysteminfoService.process_memory_timestamps,
+                options.points,
+            )
+            result['series'] = [
+                {
+                    'name': _('System'),
+                    'points': points,
+                    'unit': '%',
+                    'axis': 'left',
+                    'color': '#3b82f6',
+                },
+                {
+                    'name': _('Application'),
+                    'points': app_points,
+                    'unit': 'bytes',
+                    'axis': 'right',
+                    'color': '#f59e0b',
+                },
+            ]
+        return result
 
 
 class SystemDisksProvider(WidgetProvider):
@@ -210,6 +234,7 @@ class SystemOverviewProvider(WidgetProvider):
                     if memory else '—'
                 ),
             },
+            {'metric': 'Application RAM', 'value': _format_bytes(info.process_memory)},
             {'metric': 'Network', 'value': net_text},
         ]
         return {
