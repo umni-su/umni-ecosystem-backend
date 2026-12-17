@@ -3,6 +3,8 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict
 
+from .sensor_types import DeviceSensorTypeEnum
+
 
 class DeviceDTO(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -22,7 +24,7 @@ class SensorDTO(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: Optional[int] = None
     device_id: Optional[int] = None
-    type: Optional[int] = None
+    type: Optional[DeviceSensorTypeEnum] = None
     capability: Optional[str] = None
     identifier: Optional[str] = None
     active: Optional[bool] = True

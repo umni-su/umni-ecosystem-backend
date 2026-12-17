@@ -1,6 +1,8 @@
 import json
 import os
 import secrets
+from datetime import date, datetime
+from enum import Enum
 import socket
 import subprocess
 import sys
@@ -19,6 +21,20 @@ from services.plugins.manifest import SDK_DIR, PluginManifest
 
 class PluginHostError(Exception):
     pass
+
+
+def _json_default(value: Any) -> Any:
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, (set, tuple)):
+        return list(value)
+    if hasattr(value, "model_dump"):
+        return value.model_dump(mode="json")
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
 class HostConnection:
@@ -47,7 +63,7 @@ class HostConnection:
         return self._closed
 
     def _send(self, message: Dict[str, Any]) -> None:
-        data = (json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8")
+        data = (json.dumps(message, ensure_ascii=False, default=_json_default) + "\n").encode("utf-8")
         with self._write_lock:
             if self._closed:
                 raise ConnectionError("RPC connection closed")

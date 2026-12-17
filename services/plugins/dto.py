@@ -6,10 +6,13 @@ def serialize_sensor(sensor: Any, include_device: bool = False) -> Dict[str, Any
     last_sync = getattr(sensor, "last_sync", None)
     if isinstance(last_sync, datetime):
         last_sync = last_sync.isoformat()
+    sensor_type = getattr(sensor, "type", None)
+    if hasattr(sensor_type, "value"):
+        sensor_type = sensor_type.value
     data = {
         "id": getattr(sensor, "id", None),
         "device_id": getattr(sensor, "device_id", None),
-        "type": getattr(sensor, "type", None),
+        "type": sensor_type,
         "capability": getattr(sensor, "capability", None),
         "identifier": getattr(sensor, "identifier", None),
         "active": getattr(sensor, "active", True),

@@ -8,6 +8,24 @@ from .l10n import _
 from .models import DeviceDTO
 
 
+def _json_default(value: Any) -> Any:
+    from datetime import date, datetime
+    from enum import Enum
+    from pathlib import Path
+
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, (set, tuple)):
+        return list(value)
+    if hasattr(value, "model_dump"):
+        return value.model_dump(mode="json")
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
 class JsonRpcConnection:
     """Двусторонний JSON-RPC по TCP на localhost."""
 
@@ -27,7 +45,7 @@ class JsonRpcConnection:
         self._request_handler = handler
 
     def _send(self, message: dict) -> None:
-        data = (json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8")
+        data = (json.dumps(message, ensure_ascii=False, default=_json_default) + "\n").encode("utf-8")
         with self._write_lock:
             self._stream.write(data)
             self._stream.flush()
