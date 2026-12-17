@@ -311,7 +311,7 @@ class PluginHost:
             and not self._connection.closed
         )
 
-    def stop_plugin(self, timeout: float = 10.0) -> None:
+    def stop_plugin(self, timeout: float = 15.0) -> None:
         if self._connection is not None and not self._connection.closed:
             try:
                 self.call("stop", timeout=timeout)
@@ -327,7 +327,7 @@ class PluginHost:
                 pass
         if self._connection is not None:
             self._connection.close()
-        self._terminate(timeout=timeout)
+        self._terminate(timeout=min(timeout, 5.0))
 
     def _terminate(self, timeout: float = 5.0) -> None:
         proc = self._process

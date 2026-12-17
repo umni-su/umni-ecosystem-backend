@@ -131,6 +131,8 @@ class PluginsService(BaseService):
     name = "plugins"
     # Таймаут ожидания завершения рабочего потока плагина при остановке (сек)
     plugin_stop_timeout = 5.0
+    # Остановка воркера может занимать дольше (опрос сети, мониторы Tuya и т.п.)
+    worker_stop_timeout = 15.0
 
     def __init__(self, config: EcosystemDatabaseConfiguration):
         self.plugins_dir = Path(__file__).resolve().parents[2] / "plugins"
@@ -461,7 +463,7 @@ class PluginsService(BaseService):
                     widget_registry.unregister_plugin(plugin_name)
                     if host is not None:
                         try:
-                            host.stop_plugin(timeout=self.plugin_stop_timeout)
+                            host.stop_plugin(timeout=self.worker_stop_timeout)
                         finally:
                             host.close(timeout=self.plugin_stop_timeout)
                 if mark_status:

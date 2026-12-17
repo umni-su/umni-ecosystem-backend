@@ -67,7 +67,10 @@ class SdkBridge:
             return device_registry.set_offline(external_id)
         if method == "update_sensor_value":
             sensor = SensorRepository.get_sensor(params.get("sensor_id"))
-            if not sensor or not sensor.device or sensor.device.plugin_id != plugin_id:
+            if not sensor or not sensor.device:
+                return False
+            device = DeviceRepository.get_device(sensor.device_id)
+            if device is None or device.plugin_id != plugin_id:
                 return False
             device_registry.update_sensor_value(sensor.id, params.get("value"))
             return True

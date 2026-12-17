@@ -53,8 +53,11 @@ class PluginWorker:
         )
 
     def run(self) -> None:
-        self._stop_event.wait()
-        time.sleep(0.3)
+        while not self._stop_event.wait(0.25):
+            if self.connection is None or self.connection.is_closed:
+                self._stop_event.set()
+                break
+        time.sleep(0.15)
         if self.connection:
             self.connection.close()
 
@@ -62,7 +65,6 @@ class PluginWorker:
         if method == "ping":
             return True
         if method == "shutdown":
-            self._stop_plugin()
             self._stop_event.set()
             return True
         if method == "stop":

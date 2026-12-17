@@ -23,9 +23,9 @@ class Logger:
         if _client is not None:
             try:
                 _client.log(level, text)
-                return
             except Exception:
                 pass
+            return
         print(f"[{level.upper()}] {text}")
 
     @staticmethod

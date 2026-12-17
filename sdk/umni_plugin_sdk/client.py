@@ -41,6 +41,10 @@ class JsonRpcConnection:
         self._reader = threading.Thread(target=self._read_loop, daemon=True, name="umni-sdk-rpc")
         self._reader.start()
 
+    @property
+    def is_closed(self) -> bool:
+        return self._closed
+
     def set_request_handler(self, handler: Callable[[str, dict], Any]) -> None:
         self._request_handler = handler
 
