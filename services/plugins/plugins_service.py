@@ -133,7 +133,6 @@ class PluginsService(BaseService):
     plugin_stop_timeout = 5.0
 
     def __init__(self, config: EcosystemDatabaseConfiguration):
-        super().__init__(config)
         self.plugins_dir = Path(__file__).resolve().parents[2] / "plugins"
         self.core_dir = self.plugins_dir / "core"
         self.custom_dir = self.plugins_dir / "custom"
@@ -157,6 +156,8 @@ class PluginsService(BaseService):
             self.cache_dir,
         ):
             directory.mkdir(parents=True, exist_ok=True)
+        # BaseService запускает поток run() сразу, поэтому атрибуты должны быть готовы до super().__init__.
+        super().__init__(config)
 
     def run(self):
         Logger.info("Starting Plugin Service", LoggerType.PLUGINS)
