@@ -1942,7 +1942,7 @@ msgid "Presence voice request"
 msgstr "Спросите «Присутствие»"
 
 msgid "Presence voice placeholder"
-msgstr "Например: что на входе? / тихий режим на входе"
+msgstr "Например: что на входе? / тихий режим на входе / выключи в зале"
 
 msgid "Ask"
 msgstr "Спросить"

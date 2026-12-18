@@ -22,6 +22,7 @@ from models.voice_model import (
 )
 from repositories.presence_repository import PresenceRepository
 from services.presence.presence_service import PresenceService
+from services.voice.device_actions import VoiceDeviceService
 from services.voice.dictionary_service import VoiceDictionaryService
 from services.voice.normalization import normalize_voice_text
 from services.voice.providers import FasterWhisperSTT, PiperTTS, VoiceProviderUnavailable
@@ -32,12 +33,18 @@ SUPPORTED_INTENTS = (
     'presence.quiet',
     'presence.observe',
     'presence.summary',
+    'device.state',
+    'device.on',
+    'device.off',
 )
 
 INTENTS = [
     'presence.summary',
     'presence.quiet',
     'presence.observe',
+    'device.state',
+    'device.on',
+    'device.off',
     'voice.help',
     'unknown',
 ]
@@ -76,6 +83,17 @@ class VoiceService:
         return None
 
     @staticmethod
+    def _mentions_zone(text: str, zones: list) -> bool:
+        normalized = normalize_voice_text(text)
+        for zone in zones:
+            labels = [zone.name] + [alias.alias for alias in (zone.aliases or [])]
+            for label in labels:
+                candidate = normalize_voice_text(label)
+                if candidate and candidate in normalized:
+                    return True
+        return False
+
+    @staticmethod
     def status() -> VoiceStatusModel:
         stt_ready, stt_error = FasterWhisperSTT.status()
         tts_ready, tts_error = PiperTTS.status()
@@ -107,6 +125,7 @@ class VoiceService:
 
         resolved_zone_id = cls._resolve_zone_id(text, zone_id, zones)
         zone = next((item for item in zones if item.id == resolved_zone_id), None)
+        zone_blocked = resolved_zone_id is None and cls._mentions_zone(text, zones)
         intent = VoiceDictionaryService.match(text)
         if intent not in SUPPORTED_INTENTS:
             intent = None
@@ -114,7 +133,9 @@ class VoiceService:
         if intent == 'voice.help':
             reply = (
                 'Пока я умею: «что происходит» или «что на входе» — рассказать о зоне; '
-                '«тихий режим» и «обычный режим» — переключить режим зоны. '
+                '«тихий режим» и «обычный режим» — переключить режим зоны; '
+                '«включи» и «выключи» с зоной или устройством — управлять устройствами; '
+                '«что включено в зале» или «состояние устройств» — показать состояние. '
                 'Скажите, например: «Что на входе?»'
             )
             return VoiceInterpretResponse(
@@ -140,6 +161,25 @@ class VoiceService:
                 zone_id=zone.id, args={'mode': mode}, reply=reply
             )
 
+        if intent == 'device.state':
+            outcome = VoiceDeviceService.state(text, zone, zones, zone_blocked)
+            return VoiceInterpretResponse(
+                text=text, intent='device.state', confidence=0.9,
+                zone_id=outcome.args.get('zone_id'),
+                args=outcome.args, reply=outcome.reply,
+            )
+
+        if intent in ('device.on', 'device.off'):
+            outcome = VoiceDeviceService.set_state(
+                text, zone, intent == 'device.on',
+                execute=False, zone_blocked=zone_blocked,
+            )
+            return VoiceInterpretResponse(
+                text=text, intent=intent, confidence=0.9,
+                zone_id=outcome.args.get('zone_id'),
+                args=outcome.args, reply=outcome.reply,
+            )
+
         if intent == 'presence.summary':
             summary_zone_id = zone.id if zone is not None else None
             reply = PresenceService.summary(summary_zone_id)
@@ -150,8 +190,9 @@ class VoiceService:
 
         reply = (
             'Пока понимаю: «что происходит», «что на входе?», '
-            '«тихий режим», «обычный режим». Если не получилось — просто нажмите '
-            'обычную кнопку или звонок.'
+            '«тихий режим», «обычный режим», «включи» и «выключи» с зоной или '
+            'устройством, «что включено в зале». Если не получилось — просто '
+            'нажмите обычную кнопку или звонок.'
         )
         return VoiceInterpretResponse(
             text=text, intent='unknown', confidence=0.2,
@@ -165,6 +206,27 @@ class VoiceService:
 
         if result.intent == 'presence.summary':
             response.action = 'summary'
+            return response
+
+        if result.intent == 'device.state':
+            response.action = 'state'
+            return response
+
+        if result.intent in ('device.on', 'device.off'):
+            zones = PresenceRepository.get_zones()
+            zone = next(
+                (item for item in zones if item.id == result.zone_id),
+                None,
+            ) if result.zone_id is not None else None
+            zone_blocked = result.zone_id is None and cls._mentions_zone(text, zones)
+            outcome = VoiceDeviceService.set_state(
+                text, zone, result.intent == 'device.on',
+                execute=True, zone_blocked=zone_blocked,
+            )
+            response.reply = outcome.reply
+            response.args = outcome.args
+            response.action = outcome.action
+            response.executed = outcome.executed
             return response
 
         if result.intent in ('presence.quiet', 'presence.observe'):

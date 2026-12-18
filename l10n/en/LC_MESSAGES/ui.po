@@ -1769,7 +1769,7 @@ msgid "No presence zones yet"
 msgstr "No presence zones yet"
 
 msgid "Presence voice placeholder"
-msgstr "Presence voice placeholder"
+msgstr "For example: what is at the entrance? / quiet mode at the entrance / turn off in the hall"
 
 msgid "Add presence component"
 msgstr "Add presence component"
