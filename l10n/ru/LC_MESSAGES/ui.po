@@ -1881,3 +1881,239 @@ msgstr "Скриншоты по движению"
 
 msgid "sec"
 msgstr "с"
+
+msgid "Presence"
+msgstr "Присутствие"
+
+msgid "Add zone"
+msgstr "Добавить зону"
+
+msgid "Add presence zone"
+msgstr "Добавить зону присутствия"
+
+msgid "Edit presence zone"
+msgstr "Изменить зону присутствия"
+
+msgid "Delete presence zone"
+msgstr "Удалить зону присутствия"
+
+msgid "Presence zone and its components/rules will be deleted"
+msgstr "Зона присутствия, её компоненты и правила будут удалены"
+
+msgid "Presence zone saved"
+msgstr "Зона присутствия сохранена"
+
+msgid "Failed to save presence zone"
+msgstr "Не удалось сохранить зону присутствия"
+
+msgid "Failed to delete presence zone"
+msgstr "Не удалось удалить зону присутствия"
+
+msgid "Presence intro title"
+msgstr "«Присутствие» — помощь, а не контроль"
+
+msgid "Presence intro text"
+msgstr ""
+"Камеры и датчики подсказывают ситуации. Система помогает, только когда "
+"уверена; при сбое дверь остаётся обычной."
+
+msgid "Presence mode"
+msgstr "Режим зоны"
+
+msgid "Presence mode observe"
+msgstr "Наблюдение"
+
+msgid "Presence mode assist"
+msgstr "Помощь"
+
+msgid "Presence mode quiet"
+msgstr "Тишина"
+
+msgid "Presence voice test"
+msgstr "Проверка голосового API"
+
+msgid "Presence voice text only hint"
+msgstr ""
+"Распознавание речи пока не подключено — текстовые команды уже работают."
+
+msgid "Presence voice audio ready"
+msgstr "Голосовой ввод доступен."
+
+msgid "Presence voice request"
+msgstr "Спросите «Присутствие»"
+
+msgid "Presence voice placeholder"
+msgstr "Например: что на входе? / тихий режим на входе"
+
+msgid "Ask"
+msgstr "Спросить"
+
+msgid "Intent"
+msgstr "Намерение"
+
+msgid "Confidence"
+msgstr "Уверенность"
+
+msgid "Executed"
+msgstr "Выполнено"
+
+msgid "Voice command failed"
+msgstr "Голосовая команда не выполнена"
+
+msgid "No presence zones yet"
+msgstr "Зон присутствия пока нет"
+
+msgid ""
+"Create a zone, bind cameras and sensors, and add gentle assistance rules."
+msgstr ""
+"Создайте зону, добавьте камеры и датчики и настройте мягкие правила помощи."
+
+msgid "Presence composition"
+msgstr "Компоновка зоны"
+
+msgid "Add component"
+msgstr "Добавить компонент"
+
+msgid "Presence component"
+msgstr "Компонент"
+
+msgid "Presence component type"
+msgstr "Тип компонента"
+
+msgid "Add presence component"
+msgstr "Добавить компонент"
+
+msgid "Edit presence component"
+msgstr "Изменить компонент"
+
+msgid "Presence component saved"
+msgstr "Компонент добавлен"
+
+msgid "Failed to save presence component"
+msgstr "Не удалось сохранить компонент"
+
+msgid "No components yet"
+msgstr "Компонентов пока нет"
+
+msgid "Remove component"
+msgstr "Убрать компонент"
+
+msgid "Remove component from presence zone"
+msgstr "Убрать компонент из зоны присутствия?"
+
+msgid "Failed to remove component"
+msgstr "Не удалось убрать компонент"
+
+msgid "Presence entity camera"
+msgstr "Камера"
+
+msgid "Presence entity camera area"
+msgstr "Зона камеры (ROI)"
+
+msgid "Presence entity sensor"
+msgstr "Датчик"
+
+msgid "Presence entity device"
+msgstr "Устройство"
+
+msgid "Presence role"
+msgstr "Роль в зоне"
+
+msgid "Presence role eye"
+msgstr "Камера-наблюдатель"
+
+msgid "Presence role zone"
+msgstr "Зона детекции"
+
+msgid "Presence role presence"
+msgstr "Датчик присутствия"
+
+msgid "Presence role door"
+msgstr "Датчик двери"
+
+msgid "Presence role environment"
+msgstr "Среда (климат)"
+
+msgid "Presence role actuator"
+msgstr "Реле / действие"
+
+msgid "Presence role indicator"
+msgstr "Индикация"
+
+msgid "Presence role controller"
+msgstr "Контроллер"
+
+msgid "Presence rules"
+msgstr "Правила помощи"
+
+msgid "Add presence rule"
+msgstr "Добавить правило помощи"
+
+msgid "Edit presence rule"
+msgstr "Изменить правило помощи"
+
+msgid "Presence rule saved"
+msgstr "Правило сохранено"
+
+msgid "Failed to save presence rule"
+msgstr "Не удалось сохранить правило"
+
+msgid "Delete presence rule"
+msgstr "Удалить правило помощи"
+
+msgid "Delete rule"
+msgstr "Удалить правило"
+
+msgid "Failed to delete presence rule"
+msgstr "Не удалось удалить правило"
+
+msgid "Failed to update presence rule"
+msgstr "Не удалось обновить правило"
+
+msgid "Presence trigger"
+msgstr "Когда"
+
+msgid "Presence trigger person in zone"
+msgstr "Человек в зоне"
+
+msgid "Presence trigger door left open"
+msgstr "Дверь оставлена открытой"
+
+msgid "Presence trigger sensor threshold"
+msgstr "Порог датчика"
+
+msgid "Presence trigger schedule"
+msgstr "Расписание"
+
+msgid "Presence trigger voice intent"
+msgstr "Голосовое намерение"
+
+msgid "Presence action"
+msgstr "Что сделать"
+
+msgid "Presence action notify"
+msgstr "Уведомить"
+
+msgid "Presence action voice"
+msgstr "Озвучить"
+
+msgid "Presence action impulse"
+msgstr "Импульс реле"
+
+msgid "Presence action light"
+msgstr "Свет / индикация"
+
+msgid "Presence action mode"
+msgstr "Сменить режим"
+
+msgid "Presence action text"
+msgstr "Текст / параметр (необязательно)"
+
+msgid "Presence action text hint"
+msgstr "Например, текст уведомления или фраза для озвучивания"
+
+msgid "No rules yet"
+msgstr "Правил пока нет"
+
+msgid "Nothing found"
+msgstr "Ничего не найдено"

@@ -55,7 +55,9 @@ from routes.users import users
 from routes.websockets import websockets
 from routes.webrtc import webrtc, webrtc_config
 from routes.notifications import notifications
+from routes.presence import presence
 from routes.settings import settings as router_settings
+from routes.voice import voice
 from routes.widgets import widgets
 
 from services.cameras.classes.stream_registry import StreamRegistry
@@ -100,11 +102,13 @@ app.include_router(notifications)
 app.include_router(rules)
 app.include_router(permissions)
 app.include_router(plugins)
+app.include_router(presence)
 app.include_router(sensors)
 app.include_router(storages)
 app.include_router(router_settings)
 app.include_router(systeminfo)
 app.include_router(users)
+app.include_router(voice)
 app.include_router(websockets)
 app.include_router(widgets)
 app.include_router(webrtc)

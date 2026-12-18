@@ -1678,3 +1678,236 @@ msgstr "Motion screenshots"
 
 msgid "sec"
 msgstr "sec"
+
+msgid "Presence role indicator"
+msgstr "Presence role indicator"
+
+msgid "Presence action notify"
+msgstr "Presence action notify"
+
+msgid "Presence action mode"
+msgstr "Presence action mode"
+
+msgid "Presence role"
+msgstr "Presence role"
+
+msgid "Presence trigger"
+msgstr "Presence trigger"
+
+msgid "Presence role zone"
+msgstr "Presence role zone"
+
+msgid "Add presence rule"
+msgstr "Add presence rule"
+
+msgid "Delete presence rule"
+msgstr "Delete presence rule"
+
+msgid "Presence action light"
+msgstr "Presence action light"
+
+msgid "Presence voice request"
+msgstr "Presence voice request"
+
+msgid "Ask"
+msgstr "Ask"
+
+msgid "Failed to delete presence rule"
+msgstr "Failed to delete presence rule"
+
+msgid "Confidence"
+msgstr "Confidence"
+
+msgid "Presence entity device"
+msgstr "Presence entity device"
+
+msgid "Presence intro title"
+msgstr "Presence intro title"
+
+msgid "Edit presence rule"
+msgstr "Edit presence rule"
+
+msgid "Intent"
+msgstr "Intent"
+
+msgid ""
+"Create a zone, bind cameras and sensors, and add gentle assistance rules."
+msgstr ""
+"Create a zone, bind cameras and sensors, and add gentle assistance rules."
+
+msgid "Failed to delete presence zone"
+msgstr "Failed to delete presence zone"
+
+msgid "Add zone"
+msgstr "Add zone"
+
+msgid "Executed"
+msgstr "Executed"
+
+msgid "Presence entity sensor"
+msgstr "Presence entity sensor"
+
+msgid "Presence voice text only hint"
+msgstr "Presence voice text only hint"
+
+msgid "Presence"
+msgstr "Presence"
+
+msgid "Delete presence zone"
+msgstr "Delete presence zone"
+
+msgid "Presence role controller"
+msgstr "Presence role controller"
+
+msgid "Edit presence zone"
+msgstr "Edit presence zone"
+
+msgid "Add presence zone"
+msgstr "Add presence zone"
+
+msgid "No presence zones yet"
+msgstr "No presence zones yet"
+
+msgid "Presence voice placeholder"
+msgstr "Presence voice placeholder"
+
+msgid "Add presence component"
+msgstr "Add presence component"
+
+msgid "Presence entity camera area"
+msgstr "Presence entity camera area"
+
+msgid "Presence mode assist"
+msgstr "Presence mode assist"
+
+msgid "Presence trigger voice intent"
+msgstr "Presence trigger voice intent"
+
+msgid "Presence component"
+msgstr "Presence component"
+
+msgid "Presence zone saved"
+msgstr "Presence zone saved"
+
+msgid "Failed to save presence zone"
+msgstr "Failed to save presence zone"
+
+msgid "Presence component saved"
+msgstr "Presence component saved"
+
+msgid "Presence component type"
+msgstr "Presence component type"
+
+msgid "Failed to save presence rule"
+msgstr "Failed to save presence rule"
+
+msgid "Presence role actuator"
+msgstr "Presence role actuator"
+
+msgid "Presence role door"
+msgstr "Presence role door"
+
+msgid "Presence mode"
+msgstr "Presence mode"
+
+msgid "Presence role environment"
+msgstr "Presence role environment"
+
+msgid "Presence action text hint"
+msgstr "Presence action text hint"
+
+msgid "Presence trigger schedule"
+msgstr "Presence trigger schedule"
+
+msgid "Presence trigger sensor threshold"
+msgstr "Presence trigger sensor threshold"
+
+msgid "Add component"
+msgstr "Add component"
+
+msgid "Presence trigger person in zone"
+msgstr "Presence trigger person in zone"
+
+msgid "Presence composition"
+msgstr "Presence composition"
+
+msgid "No rules yet"
+msgstr "No rules yet"
+
+msgid "Presence intro text"
+msgstr "Presence intro text"
+
+msgid "Presence voice audio ready"
+msgstr "Presence voice audio ready"
+
+msgid "Presence zone and its components/rules will be deleted"
+msgstr "Presence zone and its components/rules will be deleted"
+
+msgid "Failed to update presence rule"
+msgstr "Failed to update presence rule"
+
+msgid "Presence entity camera"
+msgstr "Presence entity camera"
+
+msgid "Presence action text"
+msgstr "Presence action text"
+
+msgid "Nothing found"
+msgstr "Nothing found"
+
+msgid "Remove component from presence zone"
+msgstr "Remove component from presence zone"
+
+msgid "Presence role presence"
+msgstr "Presence role presence"
+
+msgid "Voice command failed"
+msgstr "Voice command failed"
+
+msgid "Presence mode quiet"
+msgstr "Presence mode quiet"
+
+msgid "Presence rule saved"
+msgstr "Presence rule saved"
+
+msgid "Presence role eye"
+msgstr "Presence role eye"
+
+msgid "Presence trigger door left open"
+msgstr "Presence trigger door left open"
+
+msgid "Edit presence component"
+msgstr "Edit presence component"
+
+msgid "Presence voice test"
+msgstr "Presence voice test"
+
+msgid "Presence rules"
+msgstr "Presence rules"
+
+msgid "Presence action impulse"
+msgstr "Presence action impulse"
+
+msgid "Presence mode observe"
+msgstr "Presence mode observe"
+
+msgid "Presence action voice"
+msgstr "Presence action voice"
+
+msgid "Presence action"
+msgstr "Presence action"
+
+msgid "Remove component"
+msgstr "Remove component"
+
+msgid "Delete rule"
+msgstr "Delete rule"
+
+msgid "No components yet"
+msgstr "No components yet"
+
+msgid "Failed to save presence component"
+msgstr "Failed to save presence component"
+
+msgid "Failed to remove component"
+msgstr "Failed to remove component"

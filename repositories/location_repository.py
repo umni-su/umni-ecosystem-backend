@@ -24,6 +24,7 @@ from database.session import write_session, read_session
 from entities.camera import CameraEntity
 from entities.device import DeviceEntity
 from entities.location import LocationEntity
+from entities.presence import PresenceZoneEntity
 from models.location_model import LocationBaseModel, LocationModel
 from repositories.base_repository import BaseRepository
 
@@ -108,6 +109,11 @@ class LocationRepository(BaseRepository):
             sess.execute(
                 update(CameraEntity)
                 .where(col(CameraEntity.location_id) == location_id)
+                .values(location_id=None)
+            )
+            sess.execute(
+                update(PresenceZoneEntity)
+                .where(col(PresenceZoneEntity.location_id) == location_id)
                 .values(location_id=None)
             )
             photo = location.photo

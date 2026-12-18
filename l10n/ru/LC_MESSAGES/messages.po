@@ -811,3 +811,24 @@ msgstr "Приложение"
 
 msgid "Application RAM"
 msgstr "Память приложения"
+
+msgid "Presence management"
+msgstr "Управление присутствием"
+
+msgid "View presence"
+msgstr "Просмотр присутствия"
+
+msgid "View presence zones, bindings and rules"
+msgstr "Просмотр зон присутствия, компоновки и правил"
+
+msgid "Manage presence"
+msgstr "Настройка присутствия"
+
+msgid "Create and edit presence zones, bindings and rules"
+msgstr "Создание и редактирование зон присутствия, компоновки и правил"
+
+msgid "Use voice assistant"
+msgstr "Использование голосового помощника"
+
+msgid "Ask the presence assistant and use safe voice commands"
+msgstr "Запросы помощнику присутствия и безопасные голосовые команды"

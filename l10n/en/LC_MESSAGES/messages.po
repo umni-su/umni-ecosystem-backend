@@ -865,3 +865,24 @@ msgstr "Application"
 
 msgid "Application RAM"
 msgstr "Application RAM"
+
+msgid "Presence management"
+msgstr "Presence management"
+
+msgid "View presence"
+msgstr "View presence"
+
+msgid "View presence zones, bindings and rules"
+msgstr "View presence zones, bindings and rules"
+
+msgid "Manage presence"
+msgstr "Manage presence"
+
+msgid "Create and edit presence zones, bindings and rules"
+msgstr "Create and edit presence zones, bindings and rules"
+
+msgid "Use voice assistant"
+msgstr "Use voice assistant"
+
+msgid "Ask the presence assistant and use safe voice commands"
+msgstr "Ask the presence assistant and use safe voice commands"
