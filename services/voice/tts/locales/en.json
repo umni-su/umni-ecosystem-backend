@@ -1,0 +1,23 @@
+{
+  "language": "en",
+  "phrase_replacements": {},
+  "terms": {},
+  "symbols": {
+    "°C": " degrees Celsius ",
+    "°F": " degrees Fahrenheit ",
+    "%": " percent ",
+    "&": " and ",
+    "№": " number ",
+    "—": ", ",
+    "–": ", ",
+    "/": ", ",
+    "CO₂": " carbon dioxide ",
+    "CO2": " carbon dioxide "
+  },
+  "latin": {
+    "mode": "keep",
+    "spell_max_length": 0,
+    "letter_names": {},
+    "rules": []
+  }
+}

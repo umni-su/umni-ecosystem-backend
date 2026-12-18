@@ -213,7 +213,9 @@ class PiperTTS:
         voice = cls._load()
         try:
             from piper_tts import SynthesisConfig
-            speech_text = prepare_tts_text(text) or text
+            speech_text = prepare_tts_text(
+                text, settings.VOICE_TTS_LANGUAGE
+            ) or text
             syn_config = SynthesisConfig(
                 length_scale=float(settings.VOICE_TTS_LENGTH_SCALE),
                 volume=float(settings.VOICE_TTS_VOLUME),

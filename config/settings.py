@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     VOICE_STT_VAD_FILTER: bool = True
 
     VOICE_TTS_ENABLED: bool = True
+    VOICE_TTS_LANGUAGE: str = 'ru'
     VOICE_TTS_MODEL_PATH: str = 'storage/models/voice/piper/ru_RU-dmitri-medium.onnx'
     VOICE_TTS_CONFIG_PATH: str | None = None
     VOICE_TTS_LENGTH_SCALE: float = 1.0
