@@ -36,6 +36,9 @@ class PluginWorker:
         self.schema = self.plugin_class.config_class().get_ui_schema()
 
         sock = socket.create_connection(("127.0.0.1", port), timeout=10)
+        # create_connection оставляет таймаут на сокете; для RPC нужен блокирующий режим,
+        # иначе worker завершается после 10 секунд тишины.
+        sock.settimeout(None)
         self.connection = JsonRpcConnection(sock, self.handle_request)
         self.client = PluginClient(self.connection, self.plugin_id)
         set_logger_client(self.client)

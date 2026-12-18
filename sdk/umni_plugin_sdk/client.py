@@ -1,5 +1,6 @@
 import json
 import socket
+import sys
 import threading
 from concurrent.futures import Future
 from typing import Any, Callable, Dict, Optional
@@ -30,6 +31,7 @@ class JsonRpcConnection:
     """Двусторонний JSON-RPC по TCP на localhost."""
 
     def __init__(self, sock: socket.socket, request_handler: Optional[Callable[[str, dict], Any]] = None):
+        sock.settimeout(None)
         self._sock = sock
         self._stream = sock.makefile("rwb")
         self._request_handler = request_handler
@@ -84,8 +86,8 @@ class JsonRpcConnection:
                         args=(message,),
                         daemon=True,
                     ).start()
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"Plugin RPC read failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         finally:
             self._closed = True
             with self._pending_lock:
