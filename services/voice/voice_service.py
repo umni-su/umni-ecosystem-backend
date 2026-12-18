@@ -22,6 +22,7 @@ from models.voice_model import (
 )
 from repositories.presence_repository import PresenceRepository
 from services.presence.presence_service import PresenceService
+from services.voice.camera_actions import VoiceCameraService
 from services.voice.device_actions import VoiceDeviceService
 from services.voice.dictionary_service import VoiceDictionaryService
 from services.voice.normalization import normalize_voice_text
@@ -38,6 +39,7 @@ SUPPORTED_INTENTS = (
     'device.on',
     'device.off',
     'sensor.state',
+    'camera.state',
 )
 
 INTENTS = [
@@ -48,6 +50,7 @@ INTENTS = [
     'device.on',
     'device.off',
     'sensor.state',
+    'camera.state',
     'voice.help',
     'unknown',
 ]
@@ -139,7 +142,8 @@ class VoiceService:
                 '«тихий режим» и «обычный режим» — переключить режим зоны; '
                 '«включи» и «выключи» с зоной или устройством — управлять устройствами; '
                 '«что включено в зале» или «состояние устройств» — показать состояние; '
-                '«какая температура в зале» или «сколько градусов» — показать датчики. '
+                '«какая температура в зале» или «сколько градусов» — показать датчики; '
+                '«что на камере в зале» или «было ли движение» — показать камеры. '
                 'Скажите, например: «Что на входе?»'
             )
             return VoiceInterpretResponse(
@@ -163,6 +167,16 @@ class VoiceService:
             return VoiceInterpretResponse(
                 text=text, intent=intent, confidence=0.9,
                 zone_id=zone.id, args={'mode': mode}, reply=reply
+            )
+
+        if intent == 'camera.state':
+            outcome = VoiceCameraService.state(
+                text, zone, zones, zone_blocked
+            )
+            return VoiceInterpretResponse(
+                text=text, intent='camera.state', confidence=0.9,
+                zone_id=outcome.args.get('zone_id'),
+                args=outcome.args, reply=outcome.reply,
             )
 
         if intent == 'sensor.state':
@@ -205,8 +219,9 @@ class VoiceService:
         reply = (
             'Пока понимаю: «что происходит», «что на входе?», '
             '«тихий режим», «обычный режим», «включи» и «выключи» с зоной или '
-            'устройством, «что включено в зале», «какая температура в зале». '
-            'Если не получилось — просто нажмите обычную кнопку или звонок.'
+            'устройством, «что включено в зале», «какая температура в зале», '
+            '«что на камере в зале». Если не получилось — просто нажмите '
+            'обычную кнопку или звонок.'
         )
         return VoiceInterpretResponse(
             text=text, intent='unknown', confidence=0.2,
@@ -222,7 +237,7 @@ class VoiceService:
             response.action = 'summary'
             return response
 
-        if result.intent in ('device.state', 'sensor.state'):
+        if result.intent in ('device.state', 'sensor.state', 'camera.state'):
             response.action = 'state'
             return response
 

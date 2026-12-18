@@ -2081,7 +2081,7 @@ msgid "Presence quick start step 2"
 msgstr "In the zone card, open Composition and click Add component. Bind a sensor or device. Voice on/off requires an active SWITCH, LIGHT or FAN sensor (for example, a relay output); the Actuator or Indicator role fits best."
 
 msgid "Presence quick start step 3"
-msgstr "Test commands in the Voice API test block: temperature in the hall, what is on in the hall, state in the hall, turn off in the hall. The off command is sent to the integration plugin."
+msgstr "Test commands in the Voice API test block: temperature in the hall, what is on in the hall, what is on the camera in the hall, state in the hall, turn off in the hall. The off command is sent to the integration plugin."
 
 msgid "Presence quick start step 4"
 msgstr "Open Voice dictionary to add your own phrases to the needed action, or disable extra ones. Phrases can also be edited and deleted there."

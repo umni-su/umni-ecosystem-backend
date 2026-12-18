@@ -38,6 +38,7 @@ from models.presence_model import (
     PresenceZoneInput,
     PresenceZoneModel,
 )
+from services.voice.camera_actions import VoiceCameraService
 from services.voice.normalization import normalize_voice_text
 
 BINDING_FIELDS = {
@@ -491,6 +492,7 @@ class PresenceRepository:
             text += f', правил {len(zone.rules)} (активных {active_rules})'
         else:
             text += ', правил нет'
+        text += VoiceCameraService.zone_summary_suffix(zone)
         return text
 
     @classmethod
