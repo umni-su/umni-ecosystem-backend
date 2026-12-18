@@ -106,11 +106,13 @@ class VoiceService:
         return VoiceStatusModel(
             stt=VoiceProviderState(
                 available=stt_ready,
+                loaded=FasterWhisperSTT.is_loaded(),
                 provider=FasterWhisperSTT.name if stt_ready else None,
                 detail=stt_error,
             ),
             tts=VoiceProviderState(
                 available=tts_ready,
+                loaded=PiperTTS.is_loaded(),
                 provider=PiperTTS.name if tts_ready else None,
                 detail=tts_error,
             ),

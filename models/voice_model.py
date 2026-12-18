@@ -40,6 +40,7 @@ class VoiceCommandResponse(VoiceInterpretResponse):
 
 class VoiceProviderState(BaseModel):
     available: bool = False
+    loaded: bool = False
     provider: str | None = None
     detail: str | None = None
 

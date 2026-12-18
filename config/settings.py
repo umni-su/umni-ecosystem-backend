@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     VOICE_STT_CPU_THREADS: int = 4
     VOICE_STT_BEAM_SIZE: int = 1
     VOICE_STT_VAD_FILTER: bool = True
+    # Выгружать модель после простоя (сек); 0 — не выгружать.
+    VOICE_STT_IDLE_TTL: int = 600
 
     VOICE_TTS_ENABLED: bool = True
     VOICE_TTS_LANGUAGE: str = 'ru'
@@ -67,6 +69,7 @@ class Settings(BaseSettings):
     VOICE_TTS_CONFIG_PATH: str | None = None
     VOICE_TTS_LENGTH_SCALE: float = 1.0
     VOICE_TTS_VOLUME: float = 1.0
+    VOICE_TTS_IDLE_TTL: int = 1800
 
     # Backup
     BACKUP_PG_DUMP_PATH: str = 'pg_dump'

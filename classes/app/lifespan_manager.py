@@ -34,6 +34,7 @@ from services.cameras.metrics_service import CameraMetricsService
 from services.cameras.classes.camera_notifier import CameraNotifier
 from services.cameras.classes.stream_registry import StreamRegistry, StreamState
 from services.cameras.webrtc.manager import WebRTCManager
+from services.voice.providers import start_voice_model_reaper, stop_voice_model_reaper
 
 from database.migrations import MigrationManager
 from classes.ecosystem import Ecosystem
@@ -81,7 +82,11 @@ class LifespanManager:
 
         Logger.debug("Stopping all streams gracefully...", LoggerType.APP)
 
-        # 0. Закрываем WebRTC-сессии зрителей до остановки камер
+        # 0. Останавливаем выгрузчик голосовых моделей и закрываем WebRTC-сессии зрителей
+        try:
+            stop_voice_model_reaper()
+        except Exception as e:
+            Logger.err(f"Error stopping voice model reaper: {e}", LoggerType.APP)
         try:
             WebRTCManager.shutdown()
         except Exception as e:
@@ -160,6 +165,7 @@ class LifespanManager:
         self._shutdown_done = False
         CamerasService.start_polling()
         CameraMetricsService.start()
+        start_voice_model_reaper()
         self._setup_signal_handlers()
         StreamRegistry.set_state(StreamState.RUNNING)
 

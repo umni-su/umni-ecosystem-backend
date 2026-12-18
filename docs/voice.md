@@ -34,6 +34,8 @@ VOICE_STT_DOWNLOAD_ROOT=storage/models/voice/faster-whisper
 VOICE_STT_CPU_THREADS=4
 VOICE_STT_BEAM_SIZE=1
 VOICE_STT_VAD_FILTER=true
+# выгрузить модель после простоя, сек (0 — не выгружать)
+VOICE_STT_IDLE_TTL=600
 
 VOICE_TTS_ENABLED=true
 VOICE_TTS_LANGUAGE=ru
@@ -42,12 +44,16 @@ VOICE_TTS_MODEL_PATH=storage/models/voice/piper/ru_RU-dmitri-medium.onnx
 # VOICE_TTS_CONFIG_PATH=storage/models/voice/piper/ru_RU-dmitri-medium.onnx.json
 VOICE_TTS_LENGTH_SCALE=1.0
 VOICE_TTS_VOLUME=1.0
+VOICE_TTS_IDLE_TTL=1800
 ```
 
 Модели лежат в `storage/models/voice/` (каталог `storage` в `.gitignore`) и в
 репозиторий не попадают. Провайдер считается доступным, только если он включён
 и файлы модели подготовлены; иначе `/voice/status` вернёт `available: false`, а
-аудиометоды — `503`.
+аудиометоды — `503`. Модели загружаются лениво при первом `transcribe` /
+`synthesize`, прогреваются коротким прогоном и выгружаются фоновым
+reaper'ом после `VOICE_STT_IDLE_TTL` / `VOICE_TTS_IDLE_TTL` секунд простоя
+(проверка раз в ~15 секунд; `0` отключает выгрузку).
 
 ### Подготовка моделей
 
@@ -79,8 +85,8 @@ TTS (Piper, русский голос `ru_RU-dmitri-medium`, лицензия г
 ```json
 {
   "language": "ru",
-  "stt": {"available": true, "provider": "faster_whisper", "detail": null},
-  "tts": {"available": true, "provider": "piper", "detail": null},
+  "stt": {"available": true, "loaded": false, "provider": "faster_whisper", "detail": null},
+  "tts": {"available": true, "loaded": false, "provider": "piper", "detail": null},
   "interpretation": {
     "available": true,
     "provider": "builtin_rules",
@@ -99,10 +105,13 @@ TTS (Piper, русский голос `ru_RU-dmitri-medium`, лицензия г
 }
 ```
 
-Первый вызов `/status` (или первый запрос) загружает модели в память: STT
-`small` на CPU — несколько секунд, Piper — меньше секунды. Дальше модели
-остаются в памяти процесса. Если провайдер выключен или модель не подготовлена,
-`available` будет `false`, а `detail` объяснит причину.
+`/status` не загружает модели: он проверяет только настройки, наличие файлов и
+пакетов. Поле `loaded` показывает, загружена ли модель в память сейчас. Первый
+`transcribe` / `synthesize` загружает и прогревает модель (STT `small` на CPU —
+несколько секунд, Piper — меньше секунды); после `VOICE_STT_IDLE_TTL` /
+`VOICE_TTS_IDLE_TTL` секунд без запросов reaper выгружает её и память
+освобождается. Если провайдер выключен, модель не подготовлена или пакет не
+установлен, `available` будет `false`, а `detail` объяснит причину.
 
 ## Текстовая интерпретация
 
