@@ -50,6 +50,23 @@ class Settings(BaseSettings):
     PLUGIN_CATALOG_URL: str = 'https://raw.githubusercontent.com/umni-su/umni-ecosystem-plugins/refs/heads/main/index.json'
     PLUGIN_CATALOG_TTL: int = 300
 
+    # Голосовой помощник: локальные STT (faster-whisper) и TTS (Piper)
+    VOICE_STT_ENABLED: bool = True
+    VOICE_STT_MODEL: str = 'small'
+    VOICE_STT_DEVICE: str = 'cpu'
+    VOICE_STT_COMPUTE_TYPE: str = 'int8'
+    VOICE_STT_LANGUAGE: str = 'ru'
+    VOICE_STT_DOWNLOAD_ROOT: str = 'storage/models/voice/faster-whisper'
+    VOICE_STT_CPU_THREADS: int = 4
+    VOICE_STT_BEAM_SIZE: int = 1
+    VOICE_STT_VAD_FILTER: bool = True
+
+    VOICE_TTS_ENABLED: bool = True
+    VOICE_TTS_MODEL_PATH: str = 'storage/models/voice/piper/ru_RU-dmitri-medium.onnx'
+    VOICE_TTS_CONFIG_PATH: str | None = None
+    VOICE_TTS_LENGTH_SCALE: float = 1.0
+    VOICE_TTS_VOLUME: float = 1.0
+
     # Backup
     BACKUP_PG_DUMP_PATH: str = 'pg_dump'
     BACKUP_PSQL_PATH: str = 'psql'

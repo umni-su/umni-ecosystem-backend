@@ -24,10 +24,7 @@ from models.voice_model import (
 )
 from repositories.presence_repository import PresenceRepository
 from services.presence.presence_service import PresenceService
-
-
-class VoiceProviderUnavailable(RuntimeError):
-    """Провайдер распознавания/синтеза речи ещё не подключён."""
+from services.voice.providers import FasterWhisperSTT, PiperTTS, VoiceProviderUnavailable
 
 
 SUMMARY_PHRASES = (
@@ -88,9 +85,19 @@ class VoiceService:
 
     @staticmethod
     def status() -> VoiceStatusModel:
+        stt_ready, stt_error = FasterWhisperSTT.status()
+        tts_ready, tts_error = PiperTTS.status()
         return VoiceStatusModel(
-            stt=VoiceProviderState(available=False, provider=None),
-            tts=VoiceProviderState(available=False, provider=None),
+            stt=VoiceProviderState(
+                available=stt_ready,
+                provider=FasterWhisperSTT.name if stt_ready else None,
+                detail=stt_error,
+            ),
+            tts=VoiceProviderState(
+                available=tts_ready,
+                provider=PiperTTS.name if tts_ready else None,
+                detail=tts_error,
+            ),
             interpretation=VoiceInterpretState(available=True, provider='builtin_rules', intents=INTENTS),
             voice_control={
                 'ptt_default': True,
@@ -195,13 +202,14 @@ class VoiceService:
         return response
 
     @staticmethod
-    def transcribe(audio: bytes, filename: str | None = None, content_type: str | None = None) -> str:
+    def transcribe(audio: bytes, filename: str | None = None,
+                    content_type: str | None = None) -> tuple[str, str]:
         if not audio:
             raise ValueError('Audio is empty')
-        raise VoiceProviderUnavailable('STT provider is not configured yet')
+        return FasterWhisperSTT.transcribe(audio)
 
     @staticmethod
-    def synthesize(text: str, fmt: str = 'wav') -> bytes:
+    def synthesize(text: str, fmt: str = 'wav') -> tuple[bytes, str]:
         if not text.strip():
             raise ValueError('Text is empty')
-        raise VoiceProviderUnavailable('TTS provider is not configured yet')
+        return PiperTTS.synthesize(text, fmt)

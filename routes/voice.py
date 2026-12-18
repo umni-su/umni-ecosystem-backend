@@ -15,9 +15,11 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from classes.permissions.permission_dependency import check_permission
+from config.settings import settings
 from models.voice_model import (
     VoiceCommandResponse,
     VoiceInterpretResponse,
@@ -79,12 +81,16 @@ async def transcribe_voice(
     if len(data) > MAX_AUDIO_BYTES:
         raise HTTPException(status_code=413, detail="Audio is too large")
     try:
-        text = VoiceService.transcribe(data, filename=audio.filename, content_type=content_type)
+        text, provider = await run_in_threadpool(
+            VoiceService.transcribe, data, audio.filename, content_type
+        )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except VoiceProviderUnavailable as e:
         raise HTTPException(status_code=503, detail=str(e))
-    return {"text": text, "provider": "unknown", "language": "ru"}
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return {"text": text, "provider": provider, "language": settings.VOICE_STT_LANGUAGE}
 
 
 @voice.post('/synthesize')
@@ -93,9 +99,15 @@ def synthesize_voice(
         user: Annotated[UserResponseOut, Depends(check_permission("presence:voice"))]
 ):
     try:
-        VoiceService.synthesize(payload.text, payload.format)
+        audio, media_type = VoiceService.synthesize(payload.text, payload.format)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except VoiceProviderUnavailable as e:
         raise HTTPException(status_code=503, detail=str(e))
-    raise HTTPException(status_code=503, detail="TTS provider is not configured yet")
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return Response(
+        content=audio,
+        media_type=media_type,
+        headers={"Content-Disposition": 'inline; filename="speech.wav"'},
+    )
