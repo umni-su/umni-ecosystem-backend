@@ -13,9 +13,10 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class VoiceTextRequest(BaseModel):
@@ -66,3 +67,61 @@ class VoiceTranscriptionResponse(BaseModel):
 class VoiceSynthesizeRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     format: str = 'wav'
+
+
+class VoiceIntentUpdate(BaseModel):
+    enabled: bool
+
+
+class VoicePhraseInput(BaseModel):
+    intent_id: int = Field(gt=0)
+    phrase: str = Field(min_length=1, max_length=255)
+    enabled: bool = True
+
+    @field_validator('phrase')
+    @classmethod
+    def strip_phrase(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError('Phrase must not be empty')
+        return value
+
+
+class VoicePhraseUpdate(BaseModel):
+    phrase: str = Field(min_length=1, max_length=255)
+    enabled: bool = True
+
+    @field_validator('phrase')
+    @classmethod
+    def strip_phrase(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError('Phrase must not be empty')
+        return value
+
+
+class VoicePhraseModel(BaseModel):
+    id: int
+    intent_id: int
+    phrase: str
+    normalized: str
+    language: str = 'ru'
+    enabled: bool = True
+    is_builtin: bool = False
+    created: datetime | None = None
+    updated: datetime | None = None
+    model_config = ConfigDict(from_attributes=True)
+
+
+class VoiceIntentModel(BaseModel):
+    id: int
+    code: str
+    title: str
+    description: str | None = None
+    priority: int = 50
+    enabled: bool = True
+    is_builtin: bool = False
+    phrases: list[VoicePhraseModel] = Field(default_factory=list)
+    created: datetime | None = None
+    updated: datetime | None = None
+    model_config = ConfigDict(from_attributes=True)

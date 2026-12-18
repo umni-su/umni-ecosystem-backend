@@ -1748,7 +1748,7 @@ msgid "Presence entity sensor"
 msgstr "Presence entity sensor"
 
 msgid "Presence voice text only hint"
-msgstr "Presence voice text only hint"
+msgstr "Speech input is unavailable: check STT settings and model on the server. Text commands still work."
 
 msgid "Presence"
 msgstr "Presence"
@@ -1911,3 +1911,84 @@ msgstr "Failed to save presence component"
 
 msgid "Failed to remove component"
 msgstr "Failed to remove component"
+
+msgid "Voice command dictionary"
+msgstr "Voice command dictionary"
+
+msgid "Voice dictionary subtitle"
+msgstr "Phrases are stored in the database: built-in phrases can be disabled and extended with custom ones. The longest matching phrase wins; ties are resolved by intent priority."
+
+msgid "Dictionary is empty"
+msgstr "The command dictionary is empty"
+
+msgid "Reset dictionary"
+msgstr "Reset dictionary"
+
+msgid "Reset voice dictionary"
+msgstr "Reset voice dictionary"
+
+msgid "Built-in phrases will be restored. Custom phrases will be kept."
+msgstr "Built-in phrases will be restored. Custom phrases will be kept."
+
+msgid "Voice dictionary reset"
+msgstr "Voice dictionary reset"
+
+msgid "Failed to reset voice dictionary"
+msgstr "Failed to reset voice dictionary"
+
+msgid "Priority"
+msgstr "Priority"
+
+msgid "Add phrase"
+msgstr "Add phrase"
+
+msgid "Failed to update voice intent"
+msgstr "Failed to update voice intent"
+
+msgid "Failed to add voice phrase"
+msgstr "Failed to add voice phrase"
+
+msgid "Failed to update voice phrase"
+msgstr "Failed to update voice phrase"
+
+msgid "Failed to delete voice phrase"
+msgstr "Failed to delete voice phrase"
+
+msgid "Presence zone aliases"
+msgstr "Zone aliases"
+
+msgid "Add alias"
+msgstr "Add alias"
+
+msgid "No aliases yet"
+msgstr "No aliases yet"
+
+msgid "Add presence alias"
+msgstr "Add zone alias"
+
+msgid "Edit presence alias"
+msgstr "Edit zone alias"
+
+msgid "Delete alias"
+msgstr "Delete alias"
+
+msgid "Presence zone alias will be removed"
+msgstr "The zone alias will be removed"
+
+msgid "Presence alias"
+msgstr "Zone alias"
+
+msgid "Presence alias hint"
+msgstr "For example: porch, main entrance, vestibule"
+
+msgid "Presence alias saved"
+msgstr "Zone alias saved"
+
+msgid "Failed to save presence alias"
+msgstr "Failed to save zone alias"
+
+msgid "Failed to delete presence alias"
+msgstr "Failed to delete zone alias"
+
+msgid "Reset"
+msgstr "Reset"

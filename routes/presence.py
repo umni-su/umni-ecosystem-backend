@@ -23,6 +23,8 @@ from classes.permissions.permission_dependency import check_permission
 from models.presence_model import (
     PresenceBindingInput,
     PresenceRuleInput,
+    PresenceZoneAliasInput,
+    PresenceZoneAliasModel,
     PresenceZoneInput,
     PresenceZoneModel,
 )
@@ -186,5 +188,57 @@ def delete_presence_rule(
 ):
     try:
         return PresenceRepository.delete_rule(zone_id, rule_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@presence.get('/zones/{zone_id}/aliases', response_model=list[PresenceZoneAliasModel])
+def get_presence_zone_aliases(
+        zone_id: int,
+        user: Annotated[UserResponseOut, Depends(check_permission("presence:view"))]
+):
+    try:
+        return PresenceRepository.get_aliases(zone_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@presence.post('/zones/{zone_id}/aliases', response_model=PresenceZoneModel)
+def add_presence_zone_alias(
+        zone_id: int,
+        model: PresenceZoneAliasInput,
+        user: Annotated[UserResponseOut, Depends(check_permission("presence:manage"))]
+):
+    try:
+        return PresenceRepository.add_alias(zone_id, model)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@presence.put('/zones/{zone_id}/aliases/{alias_id}', response_model=PresenceZoneModel)
+def update_presence_zone_alias(
+        zone_id: int,
+        alias_id: int,
+        model: PresenceZoneAliasInput,
+        user: Annotated[UserResponseOut, Depends(check_permission("presence:manage"))]
+):
+    try:
+        return PresenceRepository.update_alias(zone_id, alias_id, model)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@presence.delete('/zones/{zone_id}/aliases/{alias_id}', response_model=PresenceZoneModel)
+def delete_presence_zone_alias(
+        zone_id: int,
+        alias_id: int,
+        user: Annotated[UserResponseOut, Depends(check_permission("presence:manage"))]
+):
+    try:
+        return PresenceRepository.delete_alias(zone_id, alias_id)
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))

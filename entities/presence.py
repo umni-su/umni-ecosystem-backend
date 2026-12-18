@@ -75,6 +75,51 @@ class PresenceZoneEntity(
             "passive_deletes": True
         }
     )
+    aliases: list["PresenceZoneAliasEntity"] = Relationship(
+        back_populates="zone",
+        sa_relationship_kwargs={
+            "cascade": "all, delete-orphan",
+            "passive_deletes": True
+        }
+    )
+
+
+class PresenceZoneAliasBase:
+    zone_id: int = Field(
+        index=True,
+        nullable=False,
+        foreign_key="presence_zones.id",
+        ondelete="CASCADE"
+    )
+    alias: str = Field(
+        nullable=False,
+        max_length=255
+    )
+    normalized: str = Field(
+        index=True,
+        nullable=False,
+        max_length=255
+    )
+    is_builtin: bool = Field(
+        default=False,
+        nullable=False
+    )
+
+
+class PresenceZoneAliasEntity(
+    TimeStampMixin,
+    PresenceZoneAliasBase,
+    IdColumnMixin,
+    table=True
+):
+    __tablename__ = 'presence_zone_aliases'
+    __table_args__ = (
+        UniqueConstraint('zone_id', 'normalized', name='uq_presence_zone_alias'),
+    )
+
+    zone: PresenceZoneEntity | None = Relationship(
+        back_populates="aliases"
+    )
 
 
 class PresenceBindingBase:

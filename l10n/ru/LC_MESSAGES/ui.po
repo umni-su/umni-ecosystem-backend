@@ -1933,8 +1933,7 @@ msgid "Presence voice test"
 msgstr "Проверка голосового API"
 
 msgid "Presence voice text only hint"
-msgstr ""
-"Распознавание речи пока не подключено — текстовые команды уже работают."
+msgstr "Голосовой ввод недоступен: проверьте настройки STT и модель на сервере. Текстовые команды работают."
 
 msgid "Presence voice audio ready"
 msgstr "Голосовой ввод доступен."
@@ -2117,3 +2116,84 @@ msgstr "Правил пока нет"
 
 msgid "Nothing found"
 msgstr "Ничего не найдено"
+
+msgid "Voice command dictionary"
+msgstr "Словарь команд"
+
+msgid "Voice dictionary subtitle"
+msgstr "Фразы хранятся в базе: встроенные можно отключать и дополнять своими. Совпадение выбирается по самой длинной фразе, при равенстве — по приоритету интента."
+
+msgid "Dictionary is empty"
+msgstr "Словарь команд пуст"
+
+msgid "Reset dictionary"
+msgstr "Сбросить словарь"
+
+msgid "Reset voice dictionary"
+msgstr "Сбросить словарь команд"
+
+msgid "Built-in phrases will be restored. Custom phrases will be kept."
+msgstr "Встроенные фразы будут восстановлены. Пользовательские фразы сохранятся."
+
+msgid "Voice dictionary reset"
+msgstr "Словарь команд сброшен"
+
+msgid "Failed to reset voice dictionary"
+msgstr "Не удалось сбросить словарь команд"
+
+msgid "Priority"
+msgstr "Приоритет"
+
+msgid "Add phrase"
+msgstr "Добавить фразу"
+
+msgid "Failed to update voice intent"
+msgstr "Не удалось изменить интент"
+
+msgid "Failed to add voice phrase"
+msgstr "Не удалось добавить фразу"
+
+msgid "Failed to update voice phrase"
+msgstr "Не удалось изменить фразу"
+
+msgid "Failed to delete voice phrase"
+msgstr "Не удалось удалить фразу"
+
+msgid "Presence zone aliases"
+msgstr "Синонимы зоны"
+
+msgid "Add alias"
+msgstr "Добавить синоним"
+
+msgid "No aliases yet"
+msgstr "Синонимов пока нет"
+
+msgid "Add presence alias"
+msgstr "Добавить синоним зоны"
+
+msgid "Edit presence alias"
+msgstr "Изменить синоним зоны"
+
+msgid "Delete alias"
+msgstr "Удалить синоним"
+
+msgid "Presence zone alias will be removed"
+msgstr "Синоним зоны будет удалён"
+
+msgid "Presence alias"
+msgstr "Синоним зоны"
+
+msgid "Presence alias hint"
+msgstr "Например: крыльцо, главный вход, тамбур"
+
+msgid "Presence alias saved"
+msgstr "Синоним зоны сохранён"
+
+msgid "Failed to save presence alias"
+msgstr "Не удалось сохранить синоним зоны"
+
+msgid "Failed to delete presence alias"
+msgstr "Не удалось удалить синоним зоны"
+
+msgid "Reset"
+msgstr "Сбросить"

@@ -23,6 +23,7 @@ from entities.location import LocationEntity
 from entities.presence import (
     PresenceBindingEntity,
     PresenceRuleEntity,
+    PresenceZoneAliasEntity,
     PresenceZoneEntity,
 )
 from entities.sensor_entity import SensorEntity
@@ -32,9 +33,12 @@ from models.presence_model import (
     PresenceRuleAction,
     PresenceRuleInput,
     PresenceRuleModel,
+    PresenceZoneAliasInput,
+    PresenceZoneAliasModel,
     PresenceZoneInput,
     PresenceZoneModel,
 )
+from services.voice.normalization import normalize_voice_text
 
 BINDING_FIELDS = {
     'camera': 'camera_id',
@@ -140,11 +144,24 @@ class PresenceRepository:
             updated=rule.updated,
         )
 
+    @staticmethod
+    def _alias_model(alias: PresenceZoneAliasEntity) -> PresenceZoneAliasModel:
+        return PresenceZoneAliasModel(
+            id=alias.id,
+            zone_id=alias.zone_id,
+            alias=alias.alias,
+            normalized=alias.normalized,
+            is_builtin=alias.is_builtin,
+            created=alias.created,
+            updated=alias.updated,
+        )
+
     @classmethod
     def _zone_model(cls, session, zone: PresenceZoneEntity) -> PresenceZoneModel:
         cache = {}
         bindings = sorted(zone.bindings or [], key=lambda item: item.id)
         rules = sorted(zone.rules or [], key=lambda item: item.id)
+        aliases = sorted(zone.aliases or [], key=lambda item: item.alias.lower())
         return PresenceZoneModel(
             id=zone.id,
             name=zone.name,
@@ -155,6 +172,7 @@ class PresenceRepository:
             options=zone.options or {},
             bindings=[cls._binding_model(session, binding, cache) for binding in bindings],
             rules=[cls._rule_model(rule) for rule in rules],
+            aliases=[cls._alias_model(alias) for alias in aliases],
             created=zone.created,
             updated=zone.updated,
         )
@@ -355,6 +373,88 @@ class PresenceRepository:
             if rule is None or rule.zone_id != zone_id:
                 raise LookupError('Rule not found')
             session.delete(rule)
+            session.flush()
+            session.expire_all()
+            return cls._zone_model(session, session.get(PresenceZoneEntity, zone_id))
+
+    @staticmethod
+    def _validate_alias(session, zone_id: int, normalized: str,
+                        exclude_alias_id: int | None = None) -> None:
+        if not normalized:
+            raise ValueError('Alias must contain letters or digits')
+        alias_query = select(PresenceZoneAliasEntity).where(
+            PresenceZoneAliasEntity.zone_id == zone_id,
+            PresenceZoneAliasEntity.normalized == normalized,
+        )
+        if exclude_alias_id is not None:
+            alias_query = alias_query.where(PresenceZoneAliasEntity.id != exclude_alias_id)
+        if session.exec(alias_query).first() is not None:
+            raise ValueError('Alias already exists')
+        other_alias = session.exec(
+            select(PresenceZoneAliasEntity).where(
+                PresenceZoneAliasEntity.zone_id != zone_id,
+                PresenceZoneAliasEntity.normalized == normalized,
+            )
+        ).first()
+        if other_alias is not None:
+            raise ValueError('Alias is already used by another zone')
+        other_zones = session.exec(
+            select(PresenceZoneEntity).where(PresenceZoneEntity.id != zone_id)
+        ).all()
+        if any(normalize_voice_text(zone.name) == normalized for zone in other_zones):
+            raise ValueError('Alias is already used as another zone name')
+
+    @classmethod
+    def get_aliases(cls, zone_id: int) -> list[PresenceZoneAliasModel]:
+        with read_session() as session:
+            zone = session.get(PresenceZoneEntity, zone_id)
+            if zone is None:
+                raise LookupError('Zone not found')
+            aliases = sorted(zone.aliases or [], key=lambda item: item.alias.lower())
+            return [cls._alias_model(alias) for alias in aliases]
+
+    @classmethod
+    def add_alias(cls, zone_id: int, model: PresenceZoneAliasInput) -> PresenceZoneModel:
+        normalized = normalize_voice_text(model.alias)
+        with write_session() as session:
+            zone = session.get(PresenceZoneEntity, zone_id)
+            if zone is None:
+                raise LookupError('Zone not found')
+            cls._validate_alias(session, zone_id, normalized)
+            alias = PresenceZoneAliasEntity(
+                zone_id=zone_id,
+                alias=model.alias,
+                normalized=normalized,
+                is_builtin=False,
+            )
+            session.add(alias)
+            session.flush()
+            session.expire_all()
+            return cls._zone_model(session, session.get(PresenceZoneEntity, zone_id))
+
+    @classmethod
+    def update_alias(cls, zone_id: int, alias_id: int,
+                     model: PresenceZoneAliasInput) -> PresenceZoneModel:
+        normalized = normalize_voice_text(model.alias)
+        with write_session() as session:
+            alias = session.get(PresenceZoneAliasEntity, alias_id)
+            if alias is None or alias.zone_id != zone_id:
+                raise LookupError('Alias not found')
+            cls._validate_alias(session, zone_id, normalized, exclude_alias_id=alias_id)
+            alias.alias = model.alias
+            alias.normalized = normalized
+            session.add(alias)
+            session.flush()
+            session.expire_all()
+            return cls._zone_model(session, session.get(PresenceZoneEntity, zone_id))
+
+    @classmethod
+    def delete_alias(cls, zone_id: int, alias_id: int) -> PresenceZoneModel:
+        with write_session() as session:
+            alias = session.get(PresenceZoneAliasEntity, alias_id)
+            if alias is None or alias.zone_id != zone_id:
+                raise LookupError('Alias not found')
+            session.delete(alias)
             session.flush()
             session.expire_all()
             return cls._zone_model(session, session.get(PresenceZoneEntity, zone_id))

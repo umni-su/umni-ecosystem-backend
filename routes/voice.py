@@ -22,12 +22,19 @@ from classes.permissions.permission_dependency import check_permission
 from config.settings import settings
 from models.voice_model import (
     VoiceCommandResponse,
+    VoiceIntentModel,
+    VoiceIntentUpdate,
     VoiceInterpretResponse,
+    VoicePhraseInput,
+    VoicePhraseModel,
+    VoicePhraseUpdate,
     VoiceStatusModel,
     VoiceSynthesizeRequest,
     VoiceTextRequest,
 )
+from responses.success import SuccessResponse
 from responses.user import UserResponseOut
+from services.voice.dictionary_service import VoiceDictionaryService
 from services.voice.voice_service import VoiceProviderUnavailable, VoiceService
 
 voice = APIRouter(
@@ -65,6 +72,71 @@ def voice_command(
         return VoiceService.command(payload.text, payload.zone_id)
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+@voice.get('/intents', response_model=list[VoiceIntentModel])
+def get_voice_intents(
+        user: Annotated[UserResponseOut, Depends(check_permission("presence:view"))]
+):
+    return VoiceDictionaryService.list_intents()
+
+
+@voice.put('/intents/{intent_id}', response_model=VoiceIntentModel)
+def update_voice_intent(
+        intent_id: int,
+        payload: VoiceIntentUpdate,
+        user: Annotated[UserResponseOut, Depends(check_permission("presence:manage"))]
+):
+    try:
+        return VoiceDictionaryService.set_intent_enabled(intent_id, payload.enabled)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@voice.post('/phrases', response_model=VoicePhraseModel)
+def create_voice_phrase(
+        payload: VoicePhraseInput,
+        user: Annotated[UserResponseOut, Depends(check_permission("presence:manage"))]
+):
+    try:
+        return VoiceDictionaryService.add_phrase(
+            payload.intent_id, payload.phrase, payload.enabled
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@voice.post('/phrases/reset', response_model=list[VoiceIntentModel])
+def reset_voice_phrases(
+        user: Annotated[UserResponseOut, Depends(check_permission("presence:manage"))]
+):
+    return VoiceDictionaryService.reset_presets()
+
+
+@voice.put('/phrases/{phrase_id}', response_model=VoicePhraseModel)
+def update_voice_phrase(
+        phrase_id: int,
+        payload: VoicePhraseUpdate,
+        user: Annotated[UserResponseOut, Depends(check_permission("presence:manage"))]
+):
+    try:
+        return VoiceDictionaryService.update_phrase(
+            phrase_id, payload.phrase, payload.enabled
+        )
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@voice.delete('/phrases/{phrase_id}', response_model=SuccessResponse)
+def delete_voice_phrase(
+        phrase_id: int,
+        user: Annotated[UserResponseOut, Depends(check_permission("presence:manage"))]
+):
+    if not VoiceDictionaryService.delete_phrase(phrase_id):
+        raise HTTPException(status_code=404, detail='Phrase not found')
+    return SuccessResponse(success=True)
 
 
 @voice.post('/transcribe')

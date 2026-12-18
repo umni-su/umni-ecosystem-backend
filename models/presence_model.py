@@ -71,6 +71,28 @@ class PresenceRuleModel(PresenceRuleInput):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PresenceZoneAliasInput(BaseModel):
+    alias: str = Field(min_length=1, max_length=255)
+
+    @field_validator('alias')
+    @classmethod
+    def strip_alias(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError('Alias must not be empty')
+        return value
+
+
+class PresenceZoneAliasModel(PresenceZoneAliasInput):
+    id: int
+    zone_id: int
+    normalized: str
+    is_builtin: bool = False
+    created: datetime | None = None
+    updated: datetime | None = None
+    model_config = ConfigDict(from_attributes=True)
+
+
 class PresenceZoneInput(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=1000)
@@ -92,6 +114,7 @@ class PresenceZoneModel(PresenceZoneInput):
     id: int
     bindings: list[PresenceBindingModel] = Field(default_factory=list)
     rules: list[PresenceRuleModel] = Field(default_factory=list)
+    aliases: list[PresenceZoneAliasModel] = Field(default_factory=list)
     created: datetime | None = None
     updated: datetime | None = None
     model_config = ConfigDict(from_attributes=True)

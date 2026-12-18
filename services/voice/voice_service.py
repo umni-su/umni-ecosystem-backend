@@ -13,8 +13,6 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import re
-
 from models.voice_model import (
     VoiceCommandResponse,
     VoiceInterpretResponse,
@@ -24,23 +22,16 @@ from models.voice_model import (
 )
 from repositories.presence_repository import PresenceRepository
 from services.presence.presence_service import PresenceService
+from services.voice.dictionary_service import VoiceDictionaryService
+from services.voice.normalization import normalize_voice_text
 from services.voice.providers import FasterWhisperSTT, PiperTTS, VoiceProviderUnavailable
 
 
-SUMMARY_PHRASES = (
-    'что происходит', 'что сейчас', 'обстановка',
-    'что на входе', 'что у входа', 'кто на входе', 'кто у входа',
-    'что там', 'как дела на', 'что в зоне', 'что в комнате',
-)
-QUIET_PHRASES = (
-    'тихий режим', 'режим тишины', 'не беспокоить', 'не мешай', 'тихо',
-)
-OBSERVE_PHRASES = (
-    'обычный режим', 'режим наблюдения', 'включи наблюдение',
-    'верни наблюдение', 'режим наблюдать',
-)
-HELP_PHRASES = (
-    'что ты умеешь', 'помощь', 'команды', 'что можно спросить',
+SUPPORTED_INTENTS = (
+    'voice.help',
+    'presence.quiet',
+    'presence.observe',
+    'presence.summary',
 )
 
 INTENTS = [
@@ -55,15 +46,9 @@ INTENTS = [
 class VoiceService:
     """Голосовой API без LLM: детерминированные интенты для «Присутствия».
 
-    STT/TTS подключаются отдельными провайдерами позже; пока API честно
-    сообщает, что они недоступны. Текстовые интенты работают уже сейчас.
+    Фразы и алиасы зон хранятся в БД (предустановленный словарь + пользовательские).
+    Матчинг — по самой длинной совпавшей фразе, при равенстве — по priority интента.
     """
-
-    @staticmethod
-    def _normalize(text: str) -> str:
-        text = text.lower().replace('ё', 'е')
-        text = re.sub(r'[^a-zа-я0-9\s]', ' ', text)
-        return re.sub(r'\s+', ' ', text).strip()
 
     @staticmethod
     def _resolve_zone_id(text: str, zone_id: int | None, zones: list) -> int | None:
@@ -72,15 +57,22 @@ class VoiceService:
                 raise LookupError('Zone not found')
             return zone_id
 
-        normalized = VoiceService._normalize(text)
-        matches = []
+        normalized = normalize_voice_text(text)
+        best_length = 0
+        candidates = {}
         for zone in zones:
-            zone_name = VoiceService._normalize(zone.name)
-            if zone_name and zone_name in normalized:
-                matches.append(zone)
-        matches.sort(key=lambda zone: len(zone.name), reverse=True)
-        if len(matches) == 1:
-            return matches[0].id
+            labels = [zone.name] + [alias.alias for alias in (zone.aliases or [])]
+            for label in labels:
+                candidate = normalize_voice_text(label)
+                if not candidate or candidate not in normalized:
+                    continue
+                if len(candidate) > best_length:
+                    best_length = len(candidate)
+                    candidates = {zone.id: zone}
+                elif len(candidate) == best_length:
+                    candidates[zone.id] = zone
+        if len(candidates) == 1:
+            return next(iter(candidates))
         return None
 
     @staticmethod
@@ -109,18 +101,17 @@ class VoiceService:
 
     @classmethod
     def interpret(cls, text: str, zone_id: int | None = None) -> VoiceInterpretResponse:
-        normalized = cls._normalize(text)
         zones = PresenceRepository.get_zones()
         if zone_id is not None and not any(zone.id == zone_id for zone in zones):
             raise LookupError('Zone not found')
 
         resolved_zone_id = cls._resolve_zone_id(text, zone_id, zones)
         zone = next((item for item in zones if item.id == resolved_zone_id), None)
+        intent = VoiceDictionaryService.match(text)
+        if intent not in SUPPORTED_INTENTS:
+            intent = None
 
-        def has_phrase(phrases: tuple) -> bool:
-            return any(phrase in normalized for phrase in phrases)
-
-        if has_phrase(HELP_PHRASES):
+        if intent == 'voice.help':
             reply = (
                 'Пока я умею: «что происходит» или «что на входе» — рассказать о зоне; '
                 '«тихий режим» и «обычный режим» — переключить режим зоны. '
@@ -131,9 +122,8 @@ class VoiceService:
                 zone_id=resolved_zone_id, args={}, reply=reply
             )
 
-        if has_phrase(QUIET_PHRASES) or has_phrase(OBSERVE_PHRASES):
-            mode = 'quiet' if has_phrase(QUIET_PHRASES) else 'observe'
-            intent = 'presence.quiet' if mode == 'quiet' else 'presence.observe'
+        if intent in ('presence.quiet', 'presence.observe'):
+            mode = 'quiet' if intent == 'presence.quiet' else 'observe'
             if zone is None:
                 reply = (
                     'Не понял, какую зону переключить. Назовите зону, например: '
@@ -150,7 +140,7 @@ class VoiceService:
                 zone_id=zone.id, args={'mode': mode}, reply=reply
             )
 
-        if has_phrase(SUMMARY_PHRASES) or (zone is not None and 'что' in normalized):
+        if intent == 'presence.summary':
             summary_zone_id = zone.id if zone is not None else None
             reply = PresenceService.summary(summary_zone_id)
             return VoiceInterpretResponse(

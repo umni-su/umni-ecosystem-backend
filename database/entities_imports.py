@@ -39,4 +39,10 @@ from entities.plugin_entity import PluginEntity
 from entities.log_entry import LogEntity
 from entities.permission import PermissionEntity, RoleEntity, UserRoleEntity
 from entities.backup import BackupEntity, BackupScheduleEntity
-from entities.presence import PresenceZoneEntity, PresenceBindingEntity, PresenceRuleEntity
+from entities.presence import (
+    PresenceZoneEntity,
+    PresenceBindingEntity,
+    PresenceRuleEntity,
+    PresenceZoneAliasEntity,
+)
+from entities.voice import VoiceIntentEntity, VoicePhraseEntity
