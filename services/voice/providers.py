@@ -22,6 +22,7 @@ import av
 import numpy as np
 
 from config.settings import settings
+from services.voice.tts_text import prepare_tts_text
 
 
 class VoiceProviderUnavailable(RuntimeError):
@@ -212,6 +213,7 @@ class PiperTTS:
         voice = cls._load()
         try:
             from piper_tts import SynthesisConfig
+            speech_text = prepare_tts_text(text) or text
             syn_config = SynthesisConfig(
                 length_scale=float(settings.VOICE_TTS_LENGTH_SCALE),
                 volume=float(settings.VOICE_TTS_VOLUME),
@@ -219,7 +221,10 @@ class PiperTTS:
             buffer = io.BytesIO()
             with cls._run_lock:
                 with wave.open(buffer, 'wb') as wav_file:
-                    voice.synthesize_wav(text, wav_file, syn_config=syn_config, set_wav_format=True)
+                    voice.synthesize_wav(
+                        speech_text, wav_file,
+                        syn_config=syn_config, set_wav_format=True,
+                    )
             return buffer.getvalue(), 'audio/wav'
         except Exception as e:
             raise RuntimeError(f'TTS failed: {e}')
