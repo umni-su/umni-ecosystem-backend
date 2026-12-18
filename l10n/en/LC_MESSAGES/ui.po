@@ -1992,3 +1992,105 @@ msgstr "Failed to delete zone alias"
 
 msgid "Reset"
 msgstr "Reset"
+
+msgid "Voice dictionary page hint"
+msgstr "Phrases are bound to actions: pick a group, add or edit phrases. The longest matching phrase wins; ties use the action priority."
+
+msgid "Back to presence"
+msgstr "Back to zones"
+
+msgid "Intents"
+msgstr "Actions"
+
+msgid "Phrases"
+msgstr "Phrases"
+
+msgid "Voice dictionary empty hint"
+msgstr "Click Reset dictionary to restore the built-in phrases, or apply the backend migrations."
+
+msgid "Failed to load voice dictionary"
+msgstr "Failed to load the voice dictionary"
+
+msgid "Search phrases"
+msgstr "Search phrases"
+
+msgid "Phrase status"
+msgstr "Phrase status"
+
+msgid "All phrases"
+msgstr "All phrases"
+
+msgid "Enabled only"
+msgstr "Enabled only"
+
+msgid "Disabled only"
+msgstr "Disabled only"
+
+msgid "Collapse all"
+msgstr "Collapse all"
+
+msgid "Expand all"
+msgstr "Expand all"
+
+msgid "Voice dictionary matching hint"
+msgstr "Phrases are matched as substrings in normalized text; the longest match wins. Add word stems or variants."
+
+msgid "Add phrase to intent"
+msgstr "Add phrase to action"
+
+msgid "Voice phrase placeholder"
+msgstr "For example: turn off the light in the hall"
+
+msgid "Built-in phrase"
+msgstr "Built-in"
+
+msgid "Custom phrase"
+msgstr "Custom"
+
+msgid "No phrases match filter"
+msgstr "No phrases match the filter"
+
+msgid "No phrases yet"
+msgstr "No phrases yet"
+
+msgid "Edit phrase"
+msgstr "Edit phrase"
+
+msgid "Phrase text"
+msgstr "Phrase text"
+
+msgid "Voice phrase added"
+msgstr "Phrase added"
+
+msgid "Voice phrase saved"
+msgstr "Phrase saved"
+
+msgid "Voice phrase will be deleted"
+msgstr "The phrase will be deleted"
+
+msgid "Delete phrase"
+msgstr "Delete phrase"
+
+msgid "Presence quick start"
+msgstr "How to use Presence: practical guide"
+
+msgid "Presence quick start step 1"
+msgstr "Create a zone (for example, Hall) and add aliases if needed: hall, living room. Aliases help recognize the zone in a voice phrase."
+
+msgid "Presence quick start step 2"
+msgstr "In the zone card, open Composition and click Add component. Bind a sensor or device. Voice on/off requires an active SWITCH, LIGHT or FAN sensor (for example, a relay output); the Actuator or Indicator role fits best."
+
+msgid "Presence quick start step 3"
+msgstr "Test commands in the Voice API test block: state in the hall, what is on in the hall, turn off in the hall, turn on the light in the hall. The off command is sent to the integration plugin."
+
+msgid "Presence quick start step 4"
+msgstr "Open Voice dictionary to add your own phrases to the needed action, or disable extra ones. Phrases can also be edited and deleted there."
+
+msgid "Presence quick start step 5"
+msgstr "For UMNI UNI TOOL, bind the Smart Server in the app: voice input and speech playback turn on automatically when STT/TTS are ready on the server. Assistance rules are still stored and edited only; their execution is not connected yet."
+
+msgid "Presence alias usage hint"
+msgstr "Used in voice commands to find the zone, for example: turn off in the hall."
+
+msgid "Presence alias deleted"
+msgstr "Zone alias deleted"

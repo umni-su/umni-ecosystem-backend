@@ -2197,3 +2197,105 @@ msgstr "Не удалось удалить синоним зоны"
 
 msgid "Reset"
 msgstr "Сбросить"
+
+msgid "Voice dictionary page hint"
+msgstr "Фразы привязаны к действиям: выберите группу, добавьте или измените фразы. Длинная совпавшая фраза побеждает; при равенстве используется приоритет действия."
+
+msgid "Back to presence"
+msgstr "К зонам"
+
+msgid "Intents"
+msgstr "Действия"
+
+msgid "Phrases"
+msgstr "Фразы"
+
+msgid "Voice dictionary empty hint"
+msgstr "Нажмите «Сбросить словарь», чтобы восстановить предустановленные фразы, или примените миграции backend."
+
+msgid "Failed to load voice dictionary"
+msgstr "Не удалось загрузить словарь команд"
+
+msgid "Search phrases"
+msgstr "Поиск фраз"
+
+msgid "Phrase status"
+msgstr "Статус фраз"
+
+msgid "All phrases"
+msgstr "Все фразы"
+
+msgid "Enabled only"
+msgstr "Только включённые"
+
+msgid "Disabled only"
+msgstr "Только выключенные"
+
+msgid "Collapse all"
+msgstr "Свернуть все"
+
+msgid "Expand all"
+msgstr "Развернуть все"
+
+msgid "Voice dictionary matching hint"
+msgstr "Фразы ищутся по подстроке в нормализованном тексте; выбирается самая длинная совпавшая фраза. Добавляйте основы слов или варианты."
+
+msgid "Add phrase to intent"
+msgstr "Добавить фразу к действию"
+
+msgid "Voice phrase placeholder"
+msgstr "Например: выключи свет в зале"
+
+msgid "Built-in phrase"
+msgstr "Встроенная"
+
+msgid "Custom phrase"
+msgstr "Своя"
+
+msgid "No phrases match filter"
+msgstr "Нет фраз по фильтру"
+
+msgid "No phrases yet"
+msgstr "Фраз пока нет"
+
+msgid "Edit phrase"
+msgstr "Редактировать фразу"
+
+msgid "Phrase text"
+msgstr "Текст фразы"
+
+msgid "Voice phrase added"
+msgstr "Фраза добавлена"
+
+msgid "Voice phrase saved"
+msgstr "Фраза сохранена"
+
+msgid "Voice phrase will be deleted"
+msgstr "Фраза будет удалена"
+
+msgid "Delete phrase"
+msgstr "Удалить фразу"
+
+msgid "Presence quick start"
+msgstr "Как пользоваться «Присутствием»: практическое применение"
+
+msgid "Presence quick start step 1"
+msgstr "Создайте зону (например, «Зал») и при желании добавьте синонимы: «зал», «гостиная». Синонимы помогают распознать зону в голосовой фразе."
+
+msgid "Presence quick start step 2"
+msgstr "В карточке зоны в разделе «Компоновка» нажмите «Добавить компонент» и привяжите датчик или устройство. Для голосового включения/выключения нужен активный сенсор типа SWITCH, LIGHT или FAN (например, выход реле); удобно выбрать роль «Реле / действие» или «Индикация»."
+
+msgid "Presence quick start step 3"
+msgstr "Проверьте команды в блоке «Проверка голосового API»: «состояние в зале», «что включено в зале», «выключи в зале», «включи свет в зале». Команда выключения уходит в плагин интеграции."
+
+msgid "Presence quick start step 4"
+msgstr "Откройте «Словарь команд» и добавьте свои фразы к нужному действию (или отключите лишние). Там же их можно редактировать и удалять."
+
+msgid "Presence quick start step 5"
+msgstr "Для UMNI UNI TOOL привяжите «Умный Сервер» в приложении: голосовой ввод и озвучка включаются автоматически, когда STT/TTS готовы на сервере. Правила помощи пока хранятся и редактируются, но их исполнение ещё не подключено."
+
+msgid "Presence alias usage hint"
+msgstr "Используется в голосовых командах для поиска зоны, например: «выключи в зале»."
+
+msgid "Presence alias deleted"
+msgstr "Синоним зоны удалён"
