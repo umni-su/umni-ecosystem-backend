@@ -2579,5 +2579,98 @@ msgstr "Обработчик задач правил не запущен"
 msgid "Scheduler loop is not running"
 msgstr "Цикл планировщика не запущен"
 
+msgid "New voice command"
+msgstr "Новая голосовая команда"
+
+msgid "Edit voice command"
+msgstr "Изменить голосовую команду"
+
+msgid "Command name"
+msgstr "Название команды"
+
+msgid "Command key"
+msgstr "Ключ команды"
+
+msgid "Command key hint"
+msgstr "Уникальный ключ в формате домен.действие, например cameras.off"
+
+msgid "Command phrases"
+msgstr "Фразы для команды"
+
+msgid "Phrases hint"
+msgstr "Введите фразу и нажмите Enter. Название зоны во фразе выберет зону"
+
+msgid "Action type"
+msgstr "Что сделать"
+
+msgid "Action value"
+msgstr "Значение"
+
+msgid "Target sensor"
+msgstr "Конкретный сенсор"
+
+msgid "Action scope"
+msgstr "Где"
+
+msgid "Add action"
+msgstr "Добавить действие"
+
+msgid "Remove action"
+msgstr "Удалить действие"
+
+msgid "Add at least one action"
+msgstr "Добавьте хотя бы одно действие"
+
+msgid "Preview sentence"
+msgstr "Скажете «{phrase}» — {actions}"
+
+msgid "Your phrase"
+msgstr "ваша фраза"
+
+msgid "Voice command saved"
+msgstr "Команда сохранена"
+
+msgid "Voice command created"
+msgstr "Команда создана"
+
+msgid "Failed to save voice command"
+msgstr "Не удалось сохранить команду"
+
+msgid "Camera recording"
+msgstr "Запись камер"
+
+msgid "Recording off"
+msgstr "выключить запись"
+
+msgid "Recording video"
+msgstr "непрерывная запись"
+
+msgid "Recording detection"
+msgstr "запись по движению"
+
+msgid "Zone mode"
+msgstr "Режим зоны"
+
+msgid "Scope zone"
+msgstr "в зоне из фразы"
+
+msgid "Scope house"
+msgstr "во всём доме"
+
+msgid "Custom command"
+msgstr "Своя команда"
+
+msgid "Delete voice command"
+msgstr "Удалить голосовую команду"
+
+msgid "Voice command will be deleted"
+msgstr "Команда и её действия будут удалены вместе с фразами"
+
+msgid "Voice command deleted"
+msgstr "Команда удалена"
+
+msgid "Failed to delete voice command"
+msgstr "Не удалось удалить команду"
+
 msgid "System info collector is not running"
 msgstr "Сборщик системной информации не запущен"

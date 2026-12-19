@@ -2374,5 +2374,98 @@ msgstr "Rule task manager is not running"
 msgid "Scheduler loop is not running"
 msgstr "Scheduler loop is not running"
 
+msgid "New voice command"
+msgstr "New voice command"
+
+msgid "Edit voice command"
+msgstr "Edit voice command"
+
+msgid "Command name"
+msgstr "Command name"
+
+msgid "Command key"
+msgstr "Command key"
+
+msgid "Command key hint"
+msgstr "Unique key in the form domain.action, for example cameras.off"
+
+msgid "Command phrases"
+msgstr "Command phrases"
+
+msgid "Phrases hint"
+msgstr "Type a phrase and press Enter. A zone name in the phrase selects the zone"
+
+msgid "Action type"
+msgstr "What to do"
+
+msgid "Action value"
+msgstr "Value"
+
+msgid "Target sensor"
+msgstr "Specific sensor"
+
+msgid "Action scope"
+msgstr "Where"
+
+msgid "Add action"
+msgstr "Add action"
+
+msgid "Remove action"
+msgstr "Remove action"
+
+msgid "Add at least one action"
+msgstr "Add at least one action"
+
+msgid "Preview sentence"
+msgstr "Say «{phrase}» — {actions}"
+
+msgid "Your phrase"
+msgstr "your phrase"
+
+msgid "Voice command saved"
+msgstr "Command saved"
+
+msgid "Voice command created"
+msgstr "Command created"
+
+msgid "Failed to save voice command"
+msgstr "Failed to save command"
+
+msgid "Camera recording"
+msgstr "Camera recording"
+
+msgid "Recording off"
+msgstr "turn recording off"
+
+msgid "Recording video"
+msgstr "continuous recording"
+
+msgid "Recording detection"
+msgstr "motion recording"
+
+msgid "Zone mode"
+msgstr "Zone mode"
+
+msgid "Scope zone"
+msgstr "in the zone from the phrase"
+
+msgid "Scope house"
+msgstr "whole house"
+
+msgid "Custom command"
+msgstr "Custom command"
+
+msgid "Delete voice command"
+msgstr "Delete voice command"
+
+msgid "Voice command will be deleted"
+msgstr "The command and its actions will be deleted along with its phrases"
+
+msgid "Voice command deleted"
+msgstr "Command deleted"
+
+msgid "Failed to delete voice command"
+msgstr "Failed to delete command"
+
 msgid "System info collector is not running"
 msgstr "System info collector is not running"
