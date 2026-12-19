@@ -47,6 +47,21 @@ msgstr "Настройки устройств"
 msgid "Device sync timeout"
 msgstr "Интервал синхронизации устройств"
 
+msgid "Data retention"
+msgstr "Хранение данных"
+
+msgid "Sensor history retention (days)"
+msgstr "Хранение истории сенсоров (дней)"
+
+msgid "Logs retention (days)"
+msgstr "Хранение логов (дней)"
+
+msgid "Rule executions retention (days)"
+msgstr "Хранение выполнений правил (дней)"
+
+msgid "Notification queue retention (days)"
+msgstr "Хранение очереди уведомлений (дней)"
+
 #: classes/notifications/via/email_notification.py:35
 msgid "SMTP Email Configuration"
 msgstr "Конфигурация Email"

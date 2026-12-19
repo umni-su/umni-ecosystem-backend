@@ -14,6 +14,7 @@
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 from classes.tasks.camera_cleanup_task import CameraCleanupManager
+from classes.tasks.retention_task import run_retention
 from services.base_service import BaseService
 from services.scheduler.classes.task_scheduler import scheduler
 from services.scheduler.enums.schedule_frequency import ScheduleFrequency
@@ -52,6 +53,15 @@ class SchedulerService(BaseService):
             schedule_cfg=TaskSchedule(
                 frequency=ScheduleFrequency.MINUTE,
                 interval=30
+            )
+        )
+
+        scheduler.add_task(
+            func=run_retention,
+            schedule_cfg=TaskSchedule(
+                frequency=ScheduleFrequency.DAY,
+                interval=1,
+                at_time='03:30'
             )
         )
 

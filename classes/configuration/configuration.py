@@ -19,7 +19,7 @@ from classes.l10n.l10n import _, translator
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from database.session import write_session
-from entities.configuration import ConfigurationEntity, ConfigurationKeys
+from entities.configuration import ConfigurationEntity, ConfigurationKeys, DEFAULT_VALUES
 from models.configuration_model import ConfigurationModel, ConfigurationGroup, ConfigurationModelWithTranslation
 
 
@@ -76,8 +76,36 @@ class EcosystemDatabaseConfiguration:
             ]
         )
 
+        storage_group = ConfigurationGroup(
+            label=_('Data retention'),
+            key='storage',
+            items=[
+                ConfigurationModelWithTranslation(
+                    key=ConfigurationKeys.STORAGE_SENSOR_HISTORY_RETENTION_DAYS,
+                    translation=_("Sensor history retention (days)"),
+                    value=self.get_setting(ConfigurationKeys.STORAGE_SENSOR_HISTORY_RETENTION_DAYS).value or None
+                ),
+                ConfigurationModelWithTranslation(
+                    key=ConfigurationKeys.STORAGE_LOGS_RETENTION_DAYS,
+                    translation=_("Logs retention (days)"),
+                    value=self.get_setting(ConfigurationKeys.STORAGE_LOGS_RETENTION_DAYS).value or None
+                ),
+                ConfigurationModelWithTranslation(
+                    key=ConfigurationKeys.STORAGE_RULE_EXECUTIONS_RETENTION_DAYS,
+                    translation=_("Rule executions retention (days)"),
+                    value=self.get_setting(ConfigurationKeys.STORAGE_RULE_EXECUTIONS_RETENTION_DAYS).value or None
+                ),
+                ConfigurationModelWithTranslation(
+                    key=ConfigurationKeys.STORAGE_NOTIFICATION_QUEUE_RETENTION_DAYS,
+                    translation=_("Notification queue retention (days)"),
+                    value=self.get_setting(ConfigurationKeys.STORAGE_NOTIFICATION_QUEUE_RETENTION_DAYS).value or None
+                ),
+            ]
+        )
+
         self.groups.append(app_group)
         self.groups.append(device_group)
+        self.groups.append(storage_group)
 
     def reread(self):
         self._refresh_db_config()
@@ -115,12 +143,9 @@ class EcosystemDatabaseConfiguration:
                     select(ConfigurationEntity).where(ConfigurationEntity.key == _key)
                 ).first()
                 if not existing:
-                    value = None
-                    if _key == ConfigurationKeys.APP_DEVICE_SYNC_TIMEOUT:
-                        value = str(5)
                     conf: ConfigurationEntity = ConfigurationEntity()
                     conf.key = _key
-                    conf.value = value
+                    conf.value = str(DEFAULT_VALUES[_key]) if _key in DEFAULT_VALUES else None
                     session.add(conf)
                     created.append(_key.value)  # Исправлено: берем значение enum
             if len(created) > 0:

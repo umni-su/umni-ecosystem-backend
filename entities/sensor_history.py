@@ -26,7 +26,6 @@ if TYPE_CHECKING:
 
 class SensorHistoryBase:
     sensor_id: int | None = Field(
-        index=True,
         default=None,
         foreign_key="device_sensors.id",
         ondelete="CASCADE"
@@ -45,6 +44,7 @@ class SensorHistory(
     __tablename__ = 'device_sensors_history'
     __table_args__ = (
         Index('ix_device_sensors_history_sensor_created', 'sensor_id', 'created'),
+        Index('ix_device_sensors_history_created', 'created'),
     )
 
     sensor: Optional["SensorEntity"] = Relationship(

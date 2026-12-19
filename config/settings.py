@@ -35,9 +35,10 @@ class Settings(BaseSettings):
     LOG_DIR: str = 'logs'
     LOG_BATCH_SIZE: int = 50
     LOG_FLUSH_INTERVAL: int = 5
-    LOG_DB_DELETE_AFTER_DAYS: int = 90
     DEBUG_MODE: str = ''
     ENCRYPTION_KEY: str = ''
+    # Токен Hugging Face для загрузки моделей (faster-whisper); читается библиотекой из окружения
+    HF_TOKEN: str | None = None
 
     # Корень, куда в контейнере монтируются диски хоста (см. docker-compose.yml).
     # Windows-путь "D:\\folder" резолвится в "<STORAGE_HOST_BASE>/D/folder".

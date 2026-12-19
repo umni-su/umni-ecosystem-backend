@@ -46,6 +46,21 @@ msgstr ""
 msgid "Device sync timeout"
 msgstr ""
 
+msgid "Data retention"
+msgstr ""
+
+msgid "Sensor history retention (days)"
+msgstr ""
+
+msgid "Logs retention (days)"
+msgstr ""
+
+msgid "Rule executions retention (days)"
+msgstr ""
+
+msgid "Notification queue retention (days)"
+msgstr ""
+
 #: classes/notifications/via/email_notification.py:35
 msgid "SMTP Email Configuration"
 msgstr ""

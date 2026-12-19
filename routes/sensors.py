@@ -15,7 +15,7 @@
 
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, Body, Form, HTTPException
+from fastapi import APIRouter, Depends, Body, Form, HTTPException, UploadFile
 from fastapi.params import Query
 
 from classes.auth.auth import Auth
@@ -49,7 +49,7 @@ def get_sensor_types(
     return DeviceSensorTypeEnum.get_ui_schema()
 
 
-@sensors.get('/{id}')
+@sensors.get('/{sensor_id}')
 def get_sensor(
         sensor_id: int,
         user: Annotated[UserResponseOut, Depends(Auth.get_current_active_user)],
@@ -74,14 +74,15 @@ def find_sensors_by_term(
         )
 
 
-@sensors.patch('/{id}')
+@sensors.patch('/{sensor_id}')
 def update_sensor(
         sensor_id: int,
-        model: Annotated[SensorUpdateModelUi, Form()],
         user: Annotated[UserResponseOut, Depends(Auth.get_current_active_user)],
+        visible_name: Annotated[Optional[str], Form()] = None,
+        cover: UploadFile | None = None,
 ):
-    sensor = SensorRepository.update_sensor(model)
-    return sensor
+    model = SensorUpdateModelUi(id=sensor_id, visible_name=visible_name or None, photo=cover)
+    return SensorRepository.update_sensor(model)
 
 
 @sensors.post('/{sensor_id}/history')

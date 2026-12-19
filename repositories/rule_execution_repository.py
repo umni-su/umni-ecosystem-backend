@@ -13,10 +13,10 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Optional
 
-from sqlmodel import delete, select, col
+from sqlmodel import select, col
 
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
@@ -125,18 +125,3 @@ class RuleExecutionRepository:
             except Exception as e:
                 Logger.err(f"Failed to load rule executions: {e}", LoggerType.RULES)
                 return []
-
-    @classmethod
-    def cleanup_old(cls, days: int = 30) -> int:
-        cutoff = datetime.now() - timedelta(days=days)
-        try:
-            with write_session() as sess:
-                result = sess.exec(
-                    delete(RuleExecutionEntity).where(
-                        col(RuleExecutionEntity.started_at) < cutoff
-                    )
-                )
-                return result.rowcount or 0
-        except Exception as e:
-            Logger.err(f"Failed to cleanup rule executions: {e}", LoggerType.RULES)
-            return 0

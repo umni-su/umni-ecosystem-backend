@@ -13,9 +13,7 @@
 #  #
 #  You should have received a copy of the GNU Affero General Public License
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
-from datetime import datetime, timedelta
-
-from sqlmodel import delete, col
+from sqlmodel import col
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from database.session import write_session, read_session
@@ -73,21 +71,6 @@ class LogRepository(BaseRepository):
             except Exception as e:
                 Logger.err(str(e), LoggerType.APP)
                 return False
-
-    @classmethod
-    def delete_old_logs(cls, days=90):
-        cutoff_time = datetime.now() - timedelta(days=days)
-        with write_session() as sess:
-            try:
-                sess.exec(
-                    delete(LogEntity)
-                    .where(
-                        (col(LogEntity.timestamp) < cutoff_time)
-                    )
-                )
-                Logger.info(f'Clear old logs complete')
-            except Exception as e:
-                Logger.err(str(e))
 
     @classmethod
     def delete_log(cls, log_id: int) -> bool:

@@ -190,17 +190,6 @@ class NotificationQueueService(BaseService):
             Logger.err(f"🔊 Error when getting statistics: {e}", LoggerType.NOTIFICATIONS)
             return {}
 
-    def cleanup_old_messages(self, days: int = 30) -> int:
-        """Очистка старых сообщений из очереди"""
-        try:
-            deleted_count = NotificationQueueRepository.cleanup_old_items(days=days)
-            Logger.info(f"🔊 Deleted {deleted_count} old messages from queue", LoggerType.NOTIFICATIONS)
-            return deleted_count
-
-        except Exception as e:
-            Logger.err(f"🔊 Error clearing the queue: {e}", LoggerType.NOTIFICATIONS)
-            return 0
-
     def get_pending_messages(self, notification_id: Optional[int] = None) -> List:
         """Получение сообщений, ожидающих обработки"""
         try:

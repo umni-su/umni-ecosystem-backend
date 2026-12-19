@@ -410,12 +410,6 @@ class RuleService(BaseService):
 
     def run(self):
         RulesRepository.reindex_triggers()
-        try:
-            cleaned = RuleExecutionRepository.cleanup_old(30)
-            if cleaned:
-                Logger.debug(f"Removed {cleaned} old rule executions", LoggerType.RULES)
-        except Exception as e:
-            Logger.err(f"Rule execution cleanup failed: {e}", LoggerType.RULES)
 
         event_bus.subscribe(EventType.MOTION_START, self.run_execution_motion_start)
         event_bus.subscribe(EventType.MOTION_END, self.run_execution_motion_end)

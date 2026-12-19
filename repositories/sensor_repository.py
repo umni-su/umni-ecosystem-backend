@@ -23,6 +23,7 @@ from classes.events.event_types import EventType
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from classes.storages.device_storage import device_storage
+from classes.storages.upload_validator import UploadValidator
 from database.session import write_session, read_session
 from entities.device import DeviceEntity
 from entities.sensor_entity import SensorEntity
@@ -32,8 +33,6 @@ from models.sensor_model import SensorModel, SensorModelWithDevice, SensorCreate
     SensorUpdateModelUi, SensorUpdateModel
 from repositories.base_repository import BaseRepository
 from starlette.status import HTTP_404_NOT_FOUND
-
-from repositories.sensor_history_repository import SensorHistoryRepository
 
 
 class SensorRepository(BaseRepository):
@@ -78,6 +77,8 @@ class SensorRepository(BaseRepository):
 
     @classmethod
     def update_sensor_value(cls, sensor_id: int, value: Optional[Union[int | float | str]]):
+        changed = False
+        sensor_model = None
         with write_session() as sess:
             try:
                 sensor = sess.get(SensorEntity, sensor_id)
@@ -87,29 +88,21 @@ class SensorRepository(BaseRepository):
                     if isinstance(value, bool):
                         value = int(value)
                     text = None if value is None else str(value)
-                    sensor.value = text
-                    sess.add(sensor)
-
-                    last_record = SensorHistoryRepository.get_last_record(sensor.id)
-                    changed = last_record is None or last_record.value != text
+                    changed = sensor.value != text
                     if changed:
-                        history = SensorHistory()
-                        history.sensor_id = sensor_id
-                        history.value = text
-                        sess.add(history)
-
-                    sess.commit()
-
+                        sensor.value = text
+                        sess.add(sensor)
+                        sess.add(SensorHistory(sensor_id=sensor_id, value=text))
                     sensor_model = cls._return_sensor_with_relations(sensor)
-                    if changed and sensor_model is not None:
-                        event_bus.publish(
-                            event_type=EventType.SENSOR_CHANGE_STATE,
-                            sensor=sensor_model
-                        )
-
-                    return sensor_model
             except Exception as e:
                 Logger.err(str(e), LoggerType.APP)
+
+        if changed and sensor_model is not None:
+            event_bus.publish(
+                event_type=EventType.SENSOR_CHANGE_STATE,
+                sensor=sensor_model
+            )
+        return sensor_model
 
     @classmethod
     def create_sensor(cls, model: SensorCreateModel):
@@ -147,6 +140,7 @@ class SensorRepository(BaseRepository):
                         # TODO other fields
 
                     if model.photo is not None:
+                        UploadValidator(model.photo).is_image().max_size(5).validate()
                         photo = device_storage.sensor_cover_upload(
                             sensor=sensor,
                             file=model.photo
@@ -163,6 +157,8 @@ class SensorRepository(BaseRepository):
                     raise HTTPException(
                         status_code=HTTP_404_NOT_FOUND, detail="Sensor not found"
                     )
+            except HTTPException:
+                raise
             except Exception as e:
                 Logger.err(str(e), LoggerType.APP)
 

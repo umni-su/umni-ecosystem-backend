@@ -16,7 +16,8 @@
 from datetime import datetime
 from typing import Optional, Union
 
-from pydantic import BaseModel, computed_field
+from fastapi import UploadFile
+from pydantic import BaseModel, ConfigDict, computed_field
 
 from models.sensor_history_model import SensorHistoryModel
 from classes.devices.device_sensor_type_enum import DeviceSensorTypeEnum
@@ -107,9 +108,11 @@ class SensorUpdateModel(SensorModel):
 
 
 class SensorUpdateModelUi(BaseModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
     id: int | None = None
     visible_name: Optional[str] = None
-    photo: Optional[str] = None
+    photo: Optional[UploadFile] = None
 
 
 class SensorModelWithHistory(SensorModel):

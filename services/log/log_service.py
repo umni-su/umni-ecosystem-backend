@@ -22,11 +22,7 @@ from typing import List, Dict
 from config.settings import settings
 from database.session import write_session
 from entities.log_entry import LogEntity
-from repositories.log_repository import LogRepository
 from services.base_service import BaseService
-from services.scheduler.classes.task_scheduler import scheduler
-from services.scheduler.enums.schedule_frequency import ScheduleFrequency
-from services.scheduler.models.task_schedule import TaskSchedule
 
 
 class LogService(BaseService):
@@ -52,18 +48,7 @@ class LogService(BaseService):
             # При переполнении - пишем в emergency файл
             cls._write_to_emergency_file(log_data)
 
-    def clear_old_logs(self):
-        LogRepository.delete_old_logs(1)
-
     def run(self):
-
-        scheduler.add_task(
-            func=self.clear_old_logs,
-            schedule_cfg=TaskSchedule(
-                frequency=ScheduleFrequency.MINUTE,
-                interval=settings.LOG_DB_DELETE_AFTER_DAYS
-            ))
-
         """Основной цикл воркера"""
         last_flush = time.time()
 
@@ -114,7 +99,6 @@ class LogService(BaseService):
             'batch_size': self.batch_size or settings.LOG_BATCH_SIZE,
             'flush_interval_seconds': self.flush_interval or settings.LOG_FLUSH_INTERVAL,
             'last_flush_at': self.last_flush_at,
-            'delete_after_days': settings.LOG_DB_DELETE_AFTER_DAYS,
         }
 
     def _flush_buffer(self):

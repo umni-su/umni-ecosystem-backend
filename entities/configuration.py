@@ -32,6 +32,19 @@ class ConfigurationKeys(StrEnum):
     APP_DEVICE_SYNC_TIMEOUT = 'app.device_sync_timeout',
     APP_ALARM_MODE = 'app.mode_alarm',
     APP_SECURITY_MODE = 'app.mode_security',
+    STORAGE_SENSOR_HISTORY_RETENTION_DAYS = 'storage.sensor_history_retention_days',
+    STORAGE_LOGS_RETENTION_DAYS = 'storage.logs_retention_days',
+    STORAGE_RULE_EXECUTIONS_RETENTION_DAYS = 'storage.rule_executions_retention_days',
+    STORAGE_NOTIFICATION_QUEUE_RETENTION_DAYS = 'storage.notification_queue_retention_days',
+
+
+DEFAULT_VALUES = {
+    ConfigurationKeys.APP_DEVICE_SYNC_TIMEOUT: 5,
+    ConfigurationKeys.STORAGE_SENSOR_HISTORY_RETENTION_DAYS: 90,
+    ConfigurationKeys.STORAGE_LOGS_RETENTION_DAYS: 90,
+    ConfigurationKeys.STORAGE_RULE_EXECUTIONS_RETENTION_DAYS: 30,
+    ConfigurationKeys.STORAGE_NOTIFICATION_QUEUE_RETENTION_DAYS: 30,
+}
 
 
 class ConfigurationEntityBase:

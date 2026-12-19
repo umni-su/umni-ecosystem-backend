@@ -308,29 +308,6 @@ class NotificationQueueRepository(BaseRepository):
                 return {}
 
     @classmethod
-    def cleanup_old_items(cls, days: int = 30) -> int:
-        """Очистить старые элементы очереди"""
-        with write_session() as sess:
-            try:
-                from datetime import timedelta
-                cutoff_date = datetime.now() - timedelta(days=days)
-
-                statement = select(NotificationQueueEntity).where(
-                    NotificationQueueEntity.created < cutoff_date
-                )
-                old_items = sess.exec(statement).all()
-                deleted_count = len(old_items)
-
-                for item in old_items:
-                    sess.delete(item)
-
-                return deleted_count
-
-            except Exception as e:
-                Logger.err(str(e), LoggerType.NOTIFICATIONS)
-                return 0
-
-    @classmethod
     def get_items_for_processing(cls, batch_size: int = 10) -> List[NotificationQueueModel]:
         """Получить элементы для обработки"""
         return cls.get_queue_items(pending_only=True, limit=batch_size)
