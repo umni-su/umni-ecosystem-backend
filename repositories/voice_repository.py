@@ -19,7 +19,13 @@ from sqlmodel import col, select
 
 from database.session import read_session, write_session
 from entities.voice import VoiceIntentEntity, VoicePhraseEntity
-from models.voice_model import VoiceIntentModel, VoicePhraseModel
+from models.voice_model import (
+    VoiceIntentCreate,
+    VoiceIntentInput,
+    VoiceIntentModel,
+    VoicePhraseModel,
+    VoiceStep,
+)
 from services.voice.normalization import VOICE_LANGUAGE, normalize_voice_text
 
 
@@ -50,6 +56,7 @@ class VoiceRepository:
             enabled=intent.enabled,
             is_builtin=intent.is_builtin,
             phrases=[cls._phrase_model(phrase) for phrase in phrases],
+            steps=intent.steps or [],
             created=intent.created,
             updated=intent.updated,
         )
@@ -93,6 +100,71 @@ class VoiceRepository:
                 cls._intent_query().where(VoiceIntentEntity.id == intent_id)
             ).first()
             return cls._intent_model(intent)
+
+    @classmethod
+    def _get_intent_model(cls, session, intent_id: int) -> VoiceIntentModel:
+        session.expire_all()
+        intent = session.exec(
+            cls._intent_query().where(VoiceIntentEntity.id == intent_id)
+        ).first()
+        return cls._intent_model(intent)
+
+    @classmethod
+    def create_intent(cls, model: VoiceIntentCreate) -> VoiceIntentModel:
+        steps = [step.model_dump() for step in model.steps]
+        try:
+            with write_session() as session:
+                intent = VoiceIntentEntity(
+                    code=model.code,
+                    title=model.title,
+                    description=model.description,
+                    priority=model.priority,
+                    enabled=model.enabled,
+                    is_builtin=False,
+                    steps=steps,
+                )
+                session.add(intent)
+                session.flush()
+                return cls._get_intent_model(session, intent.id)
+        except IntegrityError:
+            raise ValueError('Intent code already exists')
+
+    @classmethod
+    def update_intent(cls, intent_id: int, model: VoiceIntentInput) -> VoiceIntentModel:
+        with write_session() as session:
+            intent = session.get(VoiceIntentEntity, intent_id)
+            if intent is None:
+                raise LookupError('Intent not found')
+            intent.title = model.title
+            intent.description = model.description
+            intent.priority = model.priority
+            intent.enabled = model.enabled
+            intent.steps = [step.model_dump() for step in model.steps]
+            session.add(intent)
+            session.flush()
+            return cls._get_intent_model(session, intent_id)
+
+    @classmethod
+    def delete_intent(cls, intent_id: int) -> bool:
+        with write_session() as session:
+            intent = session.get(VoiceIntentEntity, intent_id)
+            if intent is None:
+                return False
+            if intent.is_builtin:
+                raise ValueError('Built-in intent can not be deleted')
+            session.delete(intent)
+            session.flush()
+            return True
+
+    @classmethod
+    def get_intent_steps(cls, code: str) -> list[VoiceStep] | None:
+        with read_session() as session:
+            intent = session.exec(
+                select(VoiceIntentEntity).where(VoiceIntentEntity.code == code)
+            ).first()
+            if intent is None or not intent.steps:
+                return None
+            return [VoiceStep.model_validate(step) for step in intent.steps]
 
     @classmethod
     def get_enabled_phrases(cls) -> list[tuple[str, str, int]]:

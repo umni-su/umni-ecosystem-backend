@@ -14,9 +14,32 @@
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+VoiceStepType = Literal['device.set', 'camera.record', 'presence.mode']
+VoiceStepScope = Literal['zone', 'house']
+STEP_VALUES = {
+    'device.set': ('on', 'off'),
+    'camera.record': ('off', 'video', 'detection'),
+    'presence.mode': ('observe', 'quiet', 'assist'),
+}
+
+
+class VoiceStep(BaseModel):
+    type: VoiceStepType
+    scope: VoiceStepScope = 'zone'
+    value: str
+    sensor_id: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode='after')
+    def check_value(self):
+        if self.value not in STEP_VALUES[self.type]:
+            raise ValueError(f'Value «{self.value}» is not allowed for {self.type}')
+        if self.sensor_id is not None and self.type != 'device.set':
+            raise ValueError('Target sensor is allowed only for device.set')
+        return self
 
 
 class VoiceTextRequest(BaseModel):
@@ -74,6 +97,18 @@ class VoiceIntentUpdate(BaseModel):
     enabled: bool
 
 
+class VoiceIntentInput(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    description: str | None = Field(default=None, max_length=1000)
+    priority: int = Field(default=50, ge=0, le=100)
+    enabled: bool = True
+    steps: list[VoiceStep] = Field(min_length=1)
+
+
+class VoiceIntentCreate(VoiceIntentInput):
+    code: str = Field(min_length=3, max_length=64, pattern=r'^[a-z0-9_]+\.[a-z0-9_]+$')
+
+
 class VoicePhraseInput(BaseModel):
     intent_id: int = Field(gt=0)
     phrase: str = Field(min_length=1, max_length=255)
@@ -123,6 +158,7 @@ class VoiceIntentModel(BaseModel):
     enabled: bool = True
     is_builtin: bool = False
     phrases: list[VoicePhraseModel] = Field(default_factory=list)
+    steps: list[VoiceStep] = Field(default_factory=list)
     created: datetime | None = None
     updated: datetime | None = None
     model_config = ConfigDict(from_attributes=True)

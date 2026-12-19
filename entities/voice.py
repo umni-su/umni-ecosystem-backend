@@ -15,7 +15,7 @@
 
 from typing import Optional
 
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import JSON, Column, UniqueConstraint
 from sqlmodel import Field, Relationship
 
 from entities.mixins.created_updated import TimeStampMixin
@@ -50,6 +50,10 @@ class VoiceIntentBase:
     is_builtin: bool = Field(
         default=False,
         nullable=False
+    )
+    steps: Optional[list[dict]] = Field(
+        default=None,
+        sa_column=Column(JSON, nullable=True)
     )
 
 

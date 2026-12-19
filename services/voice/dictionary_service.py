@@ -16,7 +16,12 @@
 import threading
 import time
 
-from models.voice_model import VoiceIntentModel, VoicePhraseModel
+from models.voice_model import (
+    VoiceIntentCreate,
+    VoiceIntentInput,
+    VoiceIntentModel,
+    VoicePhraseModel,
+)
 from repositories.voice_repository import VoiceRepository
 from services.voice.dictionary_presets import PRESET_INTENTS
 from services.voice.normalization import normalize_voice_text
@@ -68,6 +73,21 @@ class VoiceDictionaryService:
         intent = VoiceRepository.set_intent_enabled(intent_id, enabled)
         cls.invalidate()
         return intent
+
+    @classmethod
+    def create_intent(cls, model: VoiceIntentCreate) -> VoiceIntentModel:
+        return cls._after_mutation(VoiceRepository.create_intent(model))
+
+    @classmethod
+    def update_intent(cls, intent_id: int, model: VoiceIntentInput) -> VoiceIntentModel:
+        return cls._after_mutation(VoiceRepository.update_intent(intent_id, model))
+
+    @classmethod
+    def delete_intent(cls, intent_id: int) -> bool:
+        deleted = VoiceRepository.delete_intent(intent_id)
+        if deleted:
+            cls.invalidate()
+        return deleted
 
     @classmethod
     def add_phrase(cls, intent_id: int, phrase: str, enabled: bool = True) -> VoicePhraseModel:

@@ -21,10 +21,12 @@ from models.voice_model import (
     VoiceStatusModel,
 )
 from repositories.presence_repository import PresenceRepository
+from repositories.voice_repository import VoiceRepository
 from services.presence.presence_service import PresenceService
 from services.voice.camera_actions import VoiceCameraService
 from services.voice.device_actions import VoiceDeviceService
 from services.voice.dictionary_service import VoiceDictionaryService
+from services.voice.intent_steps import VoiceStepRunner
 from services.voice.normalization import normalize_voice_text
 from services.voice.providers import FasterWhisperSTT, PiperTTS, VoiceProviderUnavailable
 from services.voice.sensor_actions import VoiceSensorService
@@ -126,7 +128,8 @@ class VoiceService:
         )
 
     @classmethod
-    def interpret(cls, text: str, zone_id: int | None = None) -> VoiceInterpretResponse:
+    def interpret(cls, text: str, zone_id: int | None = None,
+                  execute: bool = False) -> VoiceInterpretResponse:
         zones = PresenceRepository.get_zones()
         if zone_id is not None and not any(zone.id == zone_id for zone in zones):
             raise LookupError('Zone not found')
@@ -135,6 +138,16 @@ class VoiceService:
         zone = next((item for item in zones if item.id == resolved_zone_id), None)
         zone_blocked = resolved_zone_id is None and cls._mentions_zone(text, zones)
         intent = VoiceDictionaryService.match(text)
+
+        steps = VoiceRepository.get_intent_steps(intent) if intent else None
+        if steps:
+            reply, args, executed = VoiceStepRunner.run(steps, zone, zones, execute)
+            return VoiceCommandResponse(
+                text=text, intent=intent, confidence=0.9,
+                zone_id=resolved_zone_id, args=args, reply=reply,
+                executed=executed, action='custom',
+            )
+
         if intent not in SUPPORTED_INTENTS:
             intent = None
 
@@ -232,7 +245,9 @@ class VoiceService:
 
     @classmethod
     def command(cls, text: str, zone_id: int | None = None) -> VoiceCommandResponse:
-        result = cls.interpret(text, zone_id)
+        result = cls.interpret(text, zone_id, execute=True)
+        if isinstance(result, VoiceCommandResponse):
+            return result
         response = VoiceCommandResponse(**result.model_dump())
 
         if result.intent == 'presence.summary':

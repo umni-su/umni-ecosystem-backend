@@ -22,6 +22,8 @@ from classes.permissions.permission_dependency import check_permission
 from config.settings import settings
 from models.voice_model import (
     VoiceCommandResponse,
+    VoiceIntentCreate,
+    VoiceIntentInput,
     VoiceIntentModel,
     VoiceIntentUpdate,
     VoiceInterpretResponse,
@@ -91,6 +93,43 @@ def update_voice_intent(
         return VoiceDictionaryService.set_intent_enabled(intent_id, payload.enabled)
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+@voice.post('/intents', response_model=VoiceIntentModel)
+def create_voice_intent(
+        payload: VoiceIntentCreate,
+        user: Annotated[UserResponseOut, Depends(check_permission("presence:manage"))]
+):
+    try:
+        return VoiceDictionaryService.create_intent(payload)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@voice.put('/intents/{intent_id}/config', response_model=VoiceIntentModel)
+def update_voice_intent_config(
+        intent_id: int,
+        payload: VoiceIntentInput,
+        user: Annotated[UserResponseOut, Depends(check_permission("presence:manage"))]
+):
+    try:
+        return VoiceDictionaryService.update_intent(intent_id, payload)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@voice.delete('/intents/{intent_id}', response_model=SuccessResponse)
+def delete_voice_intent(
+        intent_id: int,
+        user: Annotated[UserResponseOut, Depends(check_permission("presence:manage"))]
+):
+    try:
+        deleted = VoiceDictionaryService.delete_intent(intent_id)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    if not deleted:
+        raise HTTPException(status_code=404, detail='Intent not found')
+    return SuccessResponse(success=True)
 
 
 @voice.post('/phrases', response_model=VoicePhraseModel)
