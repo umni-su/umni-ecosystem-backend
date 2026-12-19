@@ -33,6 +33,39 @@ from services.base_service import BaseService
 
 class StorageService(BaseService):
     name = 'storage'
+    title = 'Storage service'
+    description = 'Checks storage availability and usage'
+
+    def metrics(self) -> dict:
+        storages = StorageRepository.get_storages()
+        active = [storage for storage in storages if storage.active]
+        online = 0
+        offline = 0
+        unchecked = 0
+        errors = []
+        last_checked = None
+        for storage in active:
+            status = StorageStatusRegistry.get(storage.id)
+            if status is None or status.online is None:
+                unchecked += 1
+            elif status.online:
+                online += 1
+            else:
+                offline += 1
+                if status.last_error:
+                    errors.append(f"{storage.name}: {status.last_error}")
+            if status and status.checked_at and (last_checked is None or status.checked_at > last_checked):
+                last_checked = status.checked_at
+        return {
+            'storages_total': len(storages),
+            'storages_active': len(active),
+            'storages_online': online,
+            'storages_offline': offline,
+            'storages_unchecked': unchecked,
+            'last_checked_at': last_checked,
+            'check_interval_seconds': max(1, int(settings.STORAGE_CHECK_INTERVAL or 30)),
+            'offline_errors': errors,
+        }
 
     @classmethod
     def check_one(

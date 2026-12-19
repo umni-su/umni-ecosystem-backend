@@ -2094,3 +2094,285 @@ msgstr "Used in voice commands to find the zone, for example: turn off in the ha
 
 msgid "Presence alias deleted"
 msgstr "Zone alias deleted"
+
+msgid "Last updated"
+msgstr "Last updated"
+
+msgid "Started"
+msgstr "Started"
+
+msgid "Yes"
+msgstr "Yes"
+
+msgid "No"
+msgstr "No"
+
+msgid "Open"
+msgstr "Open"
+
+msgid "No metrics available"
+msgstr "No metrics available"
+
+msgid "No services available"
+msgstr "No services available"
+
+msgid "Services are not ready yet"
+msgstr "Services are not ready yet"
+
+msgid "Next run"
+msgstr "Next run"
+
+msgid "Last run"
+msgstr "Last run"
+
+msgid "Last result"
+msgstr "Last result"
+
+msgid "Backup service"
+msgstr "Backup service"
+
+msgid "Runs backup tasks and schedules"
+msgstr "Runs backup tasks and schedules"
+
+msgid "Cameras service"
+msgstr "Cameras service"
+
+msgid "Polls cameras and keeps camera streams in sync"
+msgstr "Polls cameras and keeps camera streams in sync"
+
+msgid "Log service"
+msgstr "Log service"
+
+msgid "Buffers and writes application logs to the database"
+msgstr "Buffers and writes application logs to the database"
+
+msgid "Notification queue"
+msgstr "Notification queue"
+
+msgid "Sends queued notifications and retries failed deliveries"
+msgstr "Sends queued notifications and retries failed deliveries"
+
+msgid "Plugins service"
+msgstr "Plugins service"
+
+msgid "Loads plugins and manages their worker processes"
+msgstr "Loads plugins and manages their worker processes"
+
+msgid "Rules service"
+msgstr "Rules service"
+
+msgid "Subscribes to events and executes automation rules"
+msgstr "Subscribes to events and executes automation rules"
+
+msgid "Scheduler service"
+msgstr "Scheduler service"
+
+msgid "Runs scheduled background tasks"
+msgstr "Runs scheduled background tasks"
+
+msgid "Storage service"
+msgstr "Storage service"
+
+msgid "Checks storage availability and usage"
+msgstr "Checks storage availability and usage"
+
+msgid "System info service"
+msgstr "System info service"
+
+msgid "Collects CPU, memory, disk and network metrics"
+msgstr "Collects CPU, memory, disk and network metrics"
+
+msgid "polling"
+msgstr "polling"
+
+msgid "stream_registry_state"
+msgstr "stream_registry_state"
+
+msgid "streams_total"
+msgstr "streams_total"
+
+msgid "streams_running"
+msgstr "streams_running"
+
+msgid "streams_stopped"
+msgstr "streams_stopped"
+
+msgid "streams_with_errors"
+msgstr "streams_with_errors"
+
+msgid "webrtc_sessions"
+msgstr "webrtc_sessions"
+
+msgid "viewers"
+msgstr "viewers"
+
+msgid "streams_cpu_percent"
+msgstr "streams_cpu_percent"
+
+msgid "streams_memory_mb"
+msgstr "streams_memory_mb"
+
+msgid "queue_size"
+msgstr "queue_size"
+
+msgid "queue_maxsize"
+msgstr "queue_maxsize"
+
+msgid "buffer_size"
+msgstr "buffer_size"
+
+msgid "batch_size"
+msgstr "batch_size"
+
+msgid "flush_interval_seconds"
+msgstr "flush_interval_seconds"
+
+msgid "last_flush_at"
+msgstr "last_flush_at"
+
+msgid "delete_after_days"
+msgstr "delete_after_days"
+
+msgid "total"
+msgstr "total"
+
+msgid "high_priority"
+msgstr "high_priority"
+
+msgid "medium_priority"
+msgstr "medium_priority"
+
+msgid "low_priority"
+msgstr "low_priority"
+
+msgid "processing_interval_seconds"
+msgstr "processing_interval_seconds"
+
+msgid "installed"
+msgstr "installed"
+
+msgid "loaded"
+msgstr "loaded"
+
+msgid "manifests"
+msgstr "manifests"
+
+msgid "active"
+msgstr "active"
+
+msgid "worker_processes"
+msgstr "worker_processes"
+
+msgid "errors"
+msgstr "errors"
+
+msgid "task_manager_workers"
+msgstr "task_manager_workers"
+
+msgid "tasks_total"
+msgstr "tasks_total"
+
+msgid "tasks_pending"
+msgstr "tasks_pending"
+
+msgid "rules_total"
+msgstr "rules_total"
+
+msgid "rules_executing"
+msgstr "rules_executing"
+
+msgid "scheduler_running"
+msgstr "scheduler_running"
+
+msgid "tasks"
+msgstr "tasks"
+
+msgid "storages_total"
+msgstr "storages_total"
+
+msgid "storages_active"
+msgstr "storages_active"
+
+msgid "storages_online"
+msgstr "storages_online"
+
+msgid "storages_offline"
+msgstr "storages_offline"
+
+msgid "storages_unchecked"
+msgstr "storages_unchecked"
+
+msgid "last_checked_at"
+msgstr "last_checked_at"
+
+msgid "check_interval_seconds"
+msgstr "check_interval_seconds"
+
+msgid "offline_errors"
+msgstr "offline_errors"
+
+msgid "collector_alive"
+msgstr "collector_alive"
+
+msgid "last_sample_age_seconds"
+msgstr "last_sample_age_seconds"
+
+msgid "hostname"
+msgstr "hostname"
+
+msgid "platform"
+msgstr "platform"
+
+msgid "process_memory_mb"
+msgstr "process_memory_mb"
+
+msgid "cpu_percent"
+msgstr "cpu_percent"
+
+msgid "cpu_cores"
+msgstr "cpu_cores"
+
+msgid "memory_percent"
+msgstr "memory_percent"
+
+msgid "worker_alive"
+msgstr "worker_alive"
+
+msgid "busy"
+msgstr "busy"
+
+msgid "current_backup_id"
+msgstr "current_backup_id"
+
+msgid "schedules_total"
+msgstr "schedules_total"
+
+msgid "schedules_enabled"
+msgstr "schedules_enabled"
+
+msgid "Service is stopped"
+msgstr "Service is stopped"
+
+msgid "Service thread is not running"
+msgstr "Service thread is not running"
+
+msgid "Backup worker is not running"
+msgstr "Backup worker is not running"
+
+msgid "Camera polling is stopped"
+msgstr "Camera polling is stopped"
+
+msgid "Log worker is not initialized"
+msgstr "Log worker is not initialized"
+
+msgid "Plugin task manager is not running"
+msgstr "Plugin task manager is not running"
+
+msgid "Rule task manager is not running"
+msgstr "Rule task manager is not running"
+
+msgid "Scheduler loop is not running"
+msgstr "Scheduler loop is not running"
+
+msgid "System info collector is not running"
+msgstr "System info collector is not running"

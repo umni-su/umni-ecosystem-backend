@@ -170,6 +170,19 @@ class BackupManager:
     def is_busy(self) -> bool:
         return self._job_lock.locked()
 
+    @property
+    def worker_alive(self) -> bool:
+        with self._worker_lock:
+            return bool(self._worker and self._worker.is_alive())
+
+    @property
+    def queue_size(self) -> int:
+        return self._queue.qsize()
+
+    @property
+    def current_backup_id(self) -> int | None:
+        return self._current_backup_id
+
     def enqueue(self, model: BackupCreateModel, trigger: str = BackupTrigger.MANUAL.value) -> BackupModel:
         if model.schedule_id is not None:
             schedule = BackupRepository.get_schedule(model.schedule_id)

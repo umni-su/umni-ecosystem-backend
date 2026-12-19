@@ -41,6 +41,8 @@ def _append_history(values: list, timestamps: list[int], value, now: int) -> Non
 
 class SysteminfoService(BaseService):
     name = 'systeminfo'
+    title = 'System info service'
+    description = 'Collects CPU, memory, disk and network metrics'
     drives: list[DriveModel] = []
     memory: AllMemoryModel = AllMemoryModel()
     net: NetUsageModel | None = None
@@ -56,6 +58,28 @@ class SysteminfoService(BaseService):
     _process: psutil.Process | None = None
     _net_prev = None
     _net_prev_time: float | None = None
+
+    def health(self) -> tuple[bool, str | None]:
+        if not self.running:
+            return False, 'Service is stopped'
+        if self.daemon is None or self.daemon.thread is None or not self.daemon.thread.is_alive():
+            return False, 'System info collector is not running'
+        return True, None
+
+    def metrics(self) -> dict:
+        last_ts = self.cpu.timestamps[-1] if self.cpu.timestamps else None
+        return {
+            'collector_alive': bool(
+                self.daemon and self.daemon.thread and self.daemon.thread.is_alive()
+            ),
+            'last_sample_age_seconds': max(0, int(time.time() - last_ts)) if last_ts else None,
+            'hostname': self.hostname,
+            'platform': self.platform_name,
+            'process_memory_mb': round(self.process_memory / (1024 * 1024), 2) if self.process_memory else 0,
+            'cpu_percent': self.cpu.last if self.info else None,
+            'cpu_cores': self.cpu.cores,
+            'memory_percent': self.memory.virtual.percent if self.memory.virtual else None,
+        }
 
     def run(self):
         self.memory.swap = MemoryModel()

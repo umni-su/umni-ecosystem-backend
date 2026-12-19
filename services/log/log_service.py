@@ -33,12 +33,15 @@ class LogService(BaseService):
     """Фоновый воркер для асинхронной записи логов в БД"""
 
     name = 'log'
+    title = 'Log service'
+    description = 'Buffers and writes application logs to the database'
     queue = queue.Queue(
         maxsize=10000
     )
     buffer = None
     flush_interval = None
     batch_size = None
+    last_flush_at: datetime | None = None
 
     @classmethod
     def add_log(cls, log_data: Dict):
@@ -67,6 +70,7 @@ class LogService(BaseService):
         self.batch_size = settings.LOG_BATCH_SIZE or 50
         self.flush_interval = settings.LOG_FLUSH_INTERVAL or 5
         self.buffer: List[Dict] = []
+        self.last_flush_at = None
         self.thread = None
 
         while self.running:
@@ -88,11 +92,30 @@ class LogService(BaseService):
                 if should_flush and self.buffer:
                     self._flush_buffer()
                     last_flush = current_time
+                    self.last_flush_at = datetime.fromtimestamp(current_time)
 
                 time.sleep(0.01)  # Не грузим CPU
 
             except Exception as e:
                 self._handle_error(e)
+
+    def health(self) -> tuple[bool, str | None]:
+        if not self.running:
+            return False, 'Service is stopped'
+        if self.buffer is None:
+            return False, 'Log worker is not initialized'
+        return True, None
+
+    def metrics(self) -> dict:
+        return {
+            'queue_size': LogService.queue.qsize(),
+            'queue_maxsize': LogService.queue.maxsize,
+            'buffer_size': len(self.buffer or []),
+            'batch_size': self.batch_size or settings.LOG_BATCH_SIZE,
+            'flush_interval_seconds': self.flush_interval or settings.LOG_FLUSH_INTERVAL,
+            'last_flush_at': self.last_flush_at,
+            'delete_after_days': settings.LOG_DB_DELETE_AFTER_DAYS,
+        }
 
     def _flush_buffer(self):
         """Пакетная запись в БД"""

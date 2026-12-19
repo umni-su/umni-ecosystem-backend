@@ -79,9 +79,29 @@ def register_schedule_task(schedule: BackupScheduleModel):
 
 class BackupService(BaseService):
     name = 'backup'
+    title = 'Backup service'
+    description = 'Runs backup tasks and schedules'
 
     def __init__(self, config: EcosystemDatabaseConfiguration):
         super().__init__(config)
+
+    def health(self) -> tuple[bool, str | None]:
+        if not self.running:
+            return False, 'Service is stopped'
+        if not backup_manager.worker_alive:
+            return False, 'Backup worker is not running'
+        return True, None
+
+    def metrics(self) -> dict:
+        schedules = BackupRepository.list_schedules()
+        return {
+            'worker_alive': backup_manager.worker_alive,
+            'busy': backup_manager.is_busy,
+            'current_backup_id': backup_manager.current_backup_id,
+            'queue_size': backup_manager.queue_size,
+            'schedules_total': len(schedules),
+            'schedules_enabled': sum(1 for schedule in schedules if schedule.enabled),
+        }
 
     def run(self):
         try:

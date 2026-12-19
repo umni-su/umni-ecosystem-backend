@@ -14,6 +14,7 @@
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import threading
+import time
 from typing import TYPE_CHECKING
 
 from classes.logger.logger import Logger
@@ -32,6 +33,8 @@ if TYPE_CHECKING:
 
 class CamerasService(BaseService):
     name = "cameras"
+    title = 'Cameras service'
+    description = 'Polls cameras and keeps camera streams in sync'
     cameras: list["CameraModelWithRelations"]
     streams: list[CameraStream] = []
     checking_thread: Daemon | None = None
@@ -119,6 +122,52 @@ class CamerasService(BaseService):
             finally:
                 StreamRegistry.remove_stream(stream)
                 stream.unregister()
+
+    def health(self) -> tuple[bool, str | None]:
+        if not self.running:
+            return False, 'Service is stopped'
+        if not self.is_polling():
+            return False, 'Camera polling is stopped'
+        if self.thread is not None and not self.thread.is_alive():
+            return False, 'Service thread is not running'
+        return True, None
+
+    def metrics(self) -> dict:
+        from services.cameras.metrics_service import CameraMetricsService
+        from services.cameras.webrtc.manager import WebRTCManager
+
+        streams = StreamRegistry.get_all_streams()
+        running = 0
+        stopped = 0
+        errors = 0
+        viewers = 0
+        cpu = 0.0
+        memory = 0.0
+
+        for stream in streams:
+            if stream.opened and not stream.is_stopped():
+                running += 1
+            else:
+                stopped += 1
+            if getattr(stream, 'capture_error', None) or getattr(stream, 'need_restart', False):
+                errors += 1
+            point = CameraMetricsService.latest(stream.id) or {}
+            viewers += int(point.get('viewers') or 0)
+            cpu += float(point.get('cpu') or 0)
+            memory += float(point.get('memory') or 0)
+
+        return {
+            'polling': self.is_polling(),
+            'stream_registry_state': StreamRegistry.get_state().value,
+            'streams_total': len(streams),
+            'streams_running': running,
+            'streams_stopped': stopped,
+            'streams_with_errors': errors,
+            'webrtc_sessions': len(WebRTCManager.sessions_snapshot()),
+            'viewers': viewers,
+            'streams_cpu_percent': round(cpu, 2),
+            'streams_memory_mb': round(memory, 2),
+        }
 
     def run(self):
         Logger.debug('Starting camera streams...', LoggerType.CAMERAS)

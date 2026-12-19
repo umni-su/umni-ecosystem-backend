@@ -49,8 +49,39 @@ from services.base_service import BaseService
 
 class RuleService(BaseService):
     name = "rule"
+    title = 'Rules service'
+    description = 'Subscribes to events and executes automation rules'
     task_manager: TaskManager | None = None
     execution_tracker = RuleExecutionTracker()
+
+    def health(self) -> tuple[bool, str | None]:
+        if not self.running:
+            return False, 'Service is stopped'
+        if self.task_manager is None or not self.task_manager.is_running:
+            return False, 'Rule task manager is not running'
+        return True, None
+
+    def metrics(self) -> dict:
+        manager = self.task_manager
+        pending = 0
+        total = 0
+        workers = None
+        if manager is not None:
+            workers = manager.max_workers
+            with manager.lock:
+                total = len(manager.futures)
+                pending = sum(1 for future in manager.futures.values() if not future.done())
+        try:
+            rules_total = len(RulesRepository.get_rules())
+        except Exception:
+            rules_total = None
+        return {
+            'task_manager_workers': workers,
+            'tasks_total': total,
+            'tasks_pending': pending,
+            'rules_total': rules_total,
+            'rules_executing': self.execution_tracker.active_count,
+        }
 
     @staticmethod
     def _sensor_variables(sensor: SensorModelWithDevice, extra: dict[str, Any] | None = None) -> dict[str, Any]:

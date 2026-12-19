@@ -43,3 +43,8 @@ class RuleExecutionTracker:
         """Помечает правило как завершенное"""
         with self._lock:
             self._executing_rules.discard(rule_id)
+
+    @property
+    def active_count(self) -> int:
+        with self._lock:
+            return len(self._executing_rules)

@@ -32,6 +32,8 @@ class NotificationQueueService(BaseService):
     """Сервис для обработки очереди уведомлений"""
 
     name = "notifications_queue"
+    title = 'Notification queue'
+    description = 'Sends queued notifications and retries failed deliveries'
     _lock = Lock()
     _wake_event = threading.Event()
     _processing_interval = 10  # секунды между проверками
@@ -40,6 +42,20 @@ class NotificationQueueService(BaseService):
     @classmethod
     def wake(cls):
         cls._wake_event.set()
+
+    def metrics(self) -> dict:
+        stats = self.get_queue_stats() or {}
+        priorities = stats.get('by_priority') or {}
+        return {
+            'total': stats.get('total', 0),
+            'pending': stats.get('pending', 0),
+            'failed': stats.get('failed', 0),
+            'high_priority': priorities.get('high', 0),
+            'medium_priority': priorities.get('medium', 0),
+            'low_priority': priorities.get('low', 0),
+            'processing_interval_seconds': self._processing_interval,
+            'batch_size': self._batch_size,
+        }
 
     def run(self):
         while self.running:

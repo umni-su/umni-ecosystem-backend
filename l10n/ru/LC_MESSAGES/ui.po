@@ -2299,3 +2299,285 @@ msgstr "Используется в голосовых командах для �
 
 msgid "Presence alias deleted"
 msgstr "Синоним зоны удалён"
+
+msgid "Last updated"
+msgstr "Последнее обновление"
+
+msgid "Started"
+msgstr "Запущен"
+
+msgid "Yes"
+msgstr "Да"
+
+msgid "No"
+msgstr "Нет"
+
+msgid "Open"
+msgstr "Открыть"
+
+msgid "No metrics available"
+msgstr "Нет данных"
+
+msgid "No services available"
+msgstr "Нет доступных сервисов"
+
+msgid "Services are not ready yet"
+msgstr "Сервисы ещё запускаются"
+
+msgid "Next run"
+msgstr "Следующий запуск"
+
+msgid "Last run"
+msgstr "Последний запуск"
+
+msgid "Last result"
+msgstr "Последний результат"
+
+msgid "Backup service"
+msgstr "Служба резервного копирования"
+
+msgid "Runs backup tasks and schedules"
+msgstr "Выполняет резервное копирование и расписания"
+
+msgid "Cameras service"
+msgstr "Служба камер"
+
+msgid "Polls cameras and keeps camera streams in sync"
+msgstr "Опрашивает список камер и синхронизирует потоки"
+
+msgid "Log service"
+msgstr "Служба логов"
+
+msgid "Buffers and writes application logs to the database"
+msgstr "Буферизует и записывает логи приложения в базу данных"
+
+msgid "Notification queue"
+msgstr "Очередь уведомлений"
+
+msgid "Sends queued notifications and retries failed deliveries"
+msgstr "Отправляет уведомления из очереди и повторяет неудачные попытки"
+
+msgid "Plugins service"
+msgstr "Служба плагинов"
+
+msgid "Loads plugins and manages their worker processes"
+msgstr "Загружает плагины и управляет их рабочими процессами"
+
+msgid "Rules service"
+msgstr "Служба правил"
+
+msgid "Subscribes to events and executes automation rules"
+msgstr "Подписывается на события и выполняет правила автоматизации"
+
+msgid "Scheduler service"
+msgstr "Служба планировщика"
+
+msgid "Runs scheduled background tasks"
+msgstr "Выполняет фоновые задачи по расписанию"
+
+msgid "Storage service"
+msgstr "Служба хранилищ"
+
+msgid "Checks storage availability and usage"
+msgstr "Проверяет доступность и заполненность хранилищ"
+
+msgid "System info service"
+msgstr "Служба системной информации"
+
+msgid "Collects CPU, memory, disk and network metrics"
+msgstr "Собирает метрики CPU, памяти, дисков и сети"
+
+msgid "polling"
+msgstr "Опрос активен"
+
+msgid "stream_registry_state"
+msgstr "Состояние реестра потоков"
+
+msgid "streams_total"
+msgstr "Всего потоков"
+
+msgid "streams_running"
+msgstr "Запущено потоков"
+
+msgid "streams_stopped"
+msgstr "Остановлено потоков"
+
+msgid "streams_with_errors"
+msgstr "Потоков с ошибками"
+
+msgid "webrtc_sessions"
+msgstr "WebRTC-сессий"
+
+msgid "viewers"
+msgstr "Зрителей"
+
+msgid "streams_cpu_percent"
+msgstr "CPU потоков, %"
+
+msgid "streams_memory_mb"
+msgstr "Память потоков, МБ"
+
+msgid "queue_size"
+msgstr "Размер очереди"
+
+msgid "queue_maxsize"
+msgstr "Максимальный размер очереди"
+
+msgid "buffer_size"
+msgstr "Размер буфера"
+
+msgid "batch_size"
+msgstr "Размер пакета"
+
+msgid "flush_interval_seconds"
+msgstr "Интервал сброса, сек"
+
+msgid "last_flush_at"
+msgstr "Последний сброс"
+
+msgid "delete_after_days"
+msgstr "Хранить логи, дней"
+
+msgid "total"
+msgstr "Всего"
+
+msgid "high_priority"
+msgstr "Высокий приоритет"
+
+msgid "medium_priority"
+msgstr "Средний приоритет"
+
+msgid "low_priority"
+msgstr "Низкий приоритет"
+
+msgid "processing_interval_seconds"
+msgstr "Интервал обработки, сек"
+
+msgid "installed"
+msgstr "Установлено"
+
+msgid "loaded"
+msgstr "Загружено"
+
+msgid "manifests"
+msgstr "Манифестов"
+
+msgid "active"
+msgstr "Активно"
+
+msgid "worker_processes"
+msgstr "Рабочих процессов"
+
+msgid "errors"
+msgstr "Ошибки"
+
+msgid "task_manager_workers"
+msgstr "Воркеров обработчика"
+
+msgid "tasks_total"
+msgstr "Всего задач"
+
+msgid "tasks_pending"
+msgstr "Задач в ожидании"
+
+msgid "rules_total"
+msgstr "Всего правил"
+
+msgid "rules_executing"
+msgstr "Выполняется правил"
+
+msgid "scheduler_running"
+msgstr "Планировщик запущен"
+
+msgid "tasks"
+msgstr "Задачи"
+
+msgid "storages_total"
+msgstr "Всего хранилищ"
+
+msgid "storages_active"
+msgstr "Активных хранилищ"
+
+msgid "storages_online"
+msgstr "Онлайн"
+
+msgid "storages_offline"
+msgstr "Офлайн"
+
+msgid "storages_unchecked"
+msgstr "Не проверено"
+
+msgid "last_checked_at"
+msgstr "Последняя проверка"
+
+msgid "check_interval_seconds"
+msgstr "Интервал проверки, сек"
+
+msgid "offline_errors"
+msgstr "Ошибки хранилищ"
+
+msgid "collector_alive"
+msgstr "Сборщик работает"
+
+msgid "last_sample_age_seconds"
+msgstr "Возраст последнего замера, сек"
+
+msgid "hostname"
+msgstr "Имя хоста"
+
+msgid "platform"
+msgstr "Платформа"
+
+msgid "process_memory_mb"
+msgstr "Память процесса, МБ"
+
+msgid "cpu_percent"
+msgstr "CPU, %"
+
+msgid "cpu_cores"
+msgstr "Ядер CPU"
+
+msgid "memory_percent"
+msgstr "Память, %"
+
+msgid "worker_alive"
+msgstr "Воркер работает"
+
+msgid "busy"
+msgstr "Выполняется задача"
+
+msgid "current_backup_id"
+msgstr "Текущая резервная копия"
+
+msgid "schedules_total"
+msgstr "Всего расписаний"
+
+msgid "schedules_enabled"
+msgstr "Включённых расписаний"
+
+msgid "Service is stopped"
+msgstr "Сервис остановлен"
+
+msgid "Service thread is not running"
+msgstr "Поток сервиса не запущен"
+
+msgid "Backup worker is not running"
+msgstr "Воркер резервного копирования не запущен"
+
+msgid "Camera polling is stopped"
+msgstr "Опрос камер остановлен"
+
+msgid "Log worker is not initialized"
+msgstr "Воркер логов не инициализирован"
+
+msgid "Plugin task manager is not running"
+msgstr "Обработчик задач плагинов не запущен"
+
+msgid "Rule task manager is not running"
+msgstr "Обработчик задач правил не запущен"
+
+msgid "Scheduler loop is not running"
+msgstr "Цикл планировщика не запущен"
+
+msgid "System info collector is not running"
+msgstr "Сборщик системной информации не запущен"

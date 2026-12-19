@@ -13,6 +13,7 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from datetime import datetime
 from threading import Thread
 
 from classes.configuration.configuration import EcosystemDatabaseConfiguration
@@ -20,13 +21,18 @@ from classes.configuration.configuration import EcosystemDatabaseConfiguration
 
 class BaseService:
     name: str
+    title: str = ''
+    description: str = ''
     thread: Thread | None
     installed: bool = False
     running: bool = True
+    autorun: bool = True
+    started_at: datetime | None = None
     config: EcosystemDatabaseConfiguration | None = None
 
     def __init__(self, config: EcosystemDatabaseConfiguration):
         self.config = config
+        self.started_at = datetime.now()
 
         self.thread = Thread(
             daemon=True,
@@ -43,3 +49,38 @@ class BaseService:
     def stop(self):
         """Хук остановки сервиса. По умолчанию ничего не делает."""
         self.running = False
+
+    def health(self) -> tuple[bool, str | None]:
+        """Read-only проверка состояния сервиса."""
+        if not self.running:
+            return False, 'Service is stopped'
+        if self.thread is not None and not self.thread.is_alive():
+            return False, 'Service thread is not running'
+        return True, None
+
+    def metrics(self) -> dict:
+        """Read-only метрики сервиса."""
+        return {}
+
+    def get_status_info(self) -> dict:
+        try:
+            healthy, detail = self.health()
+        except Exception as e:
+            healthy, detail = False, str(e)
+        try:
+            metrics = self.metrics() or {}
+        except Exception as e:
+            metrics = {'metrics_error': str(e)}
+        started = self.started_at
+        return {
+            'name': self.name,
+            'title': self.title or self.name,
+            'description': self.description,
+            'autorun': self.autorun,
+            'status': 'running' if healthy else 'stopped',
+            'healthy': healthy,
+            'status_detail': detail,
+            'started_at': started,
+            'uptime_seconds': int((datetime.now() - started).total_seconds()) if started else None,
+            'metrics': metrics,
+        }

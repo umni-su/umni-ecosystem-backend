@@ -129,6 +129,8 @@ class PluginProxy:
 
 class PluginsService(BaseService):
     name = "plugins"
+    title = 'Plugins service'
+    description = 'Loads plugins and manages their worker processes'
     # Таймаут ожидания завершения рабочего потока плагина при остановке (сек)
     plugin_stop_timeout = 5.0
     # Остановка воркера может занимать дольше (опрос сети, мониторы Tuya и т.п.)
@@ -180,6 +182,39 @@ class PluginsService(BaseService):
     def restart(self):
         self.stop()
         self.run()
+
+    def health(self) -> tuple[bool, str | None]:
+        if not self.running:
+            return False, 'Service is stopped'
+        if self.task_manager is None or not self.task_manager.is_running:
+            return False, 'Plugin task manager is not running'
+        return True, None
+
+    def metrics(self) -> dict:
+        with self._lock:
+            loaded = len(self._plugin_classes)
+            manifests = len(self._manifests)
+            running = sum(1 for plugin in self._plugins.values() if plugin.is_running)
+            workers = sum(1 for host in self._hosts.values() if host.is_alive())
+            active = len(self._plugins)
+
+        try:
+            plugins = PluginRepository.get_plugins()
+            installed = len(plugins)
+            errors = sum(1 for plugin in plugins if plugin.status == 'error')
+        except Exception:
+            installed = None
+            errors = None
+
+        return {
+            'installed': installed,
+            'loaded': loaded,
+            'manifests': manifests,
+            'active': active,
+            'running': running,
+            'worker_processes': workers,
+            'errors': errors,
+        }
 
     # ==================== ЗАГРУЗКА ====================
 

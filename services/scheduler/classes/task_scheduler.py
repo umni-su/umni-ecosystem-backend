@@ -238,6 +238,9 @@ class TaskScheduler:
         self._scheduler_thread.start()
         return True
 
+    def is_running(self) -> bool:
+        return bool(self._scheduler_thread and self._scheduler_thread.is_alive())
+
     def stop(self) -> bool:
         """Остановка планировщика"""
         if not self._scheduler_thread or not self._scheduler_thread.is_alive():

@@ -31,6 +31,8 @@ class ServiceRunner:
 
     def __init__(self, config: EcosystemDatabaseConfiguration):
         self.config = config
+        self.services = []
+        self._services_by_name: dict[str, BaseService] = {}
         name = 'services'
         root = f'./{name}'
         list = os.listdir(root)
@@ -52,7 +54,10 @@ class ServiceRunner:
                                      LoggerType.SERVICES)
                         service_class = getattr(service_module, service_main_class)
                         service_instance: BaseService = service_class(self.config)
-                        self.services.append(service_instance)
+                        if isinstance(service_instance, BaseService):
+                            self.services.append(service_instance)
+                            if service_instance.name:
+                                self._services_by_name[service_instance.name] = service_instance
                     except Exception as e:
                         Logger.err(f"⏩ ServiceRunner __init__ {e}", LoggerType.SERVICES)
 
@@ -80,11 +85,14 @@ class ServiceRunner:
         Returns:
             BaseService или None если сервис не найден
         """
-        for service in self.services:
-            if service.name == service_name:
-                return service
+        service = self._services_by_name.get(service_name)
+        if service is not None:
+            return service
         Logger.warn(f"Service '{service_name}' not found", LoggerType.SERVICES)
         return None
+
+    def get_services(self) -> list[BaseService]:
+        return list(self.services)
 
     def get_service_class_name(self, name: str):
         __name__ = ''

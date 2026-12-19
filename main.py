@@ -57,6 +57,7 @@ from routes.webrtc import webrtc, webrtc_config
 from routes.notifications import notifications
 from routes.presence import presence
 from routes.settings import settings as router_settings
+from routes.services import services as router_services
 from routes.voice import voice
 from routes.widgets import widgets
 
@@ -106,6 +107,7 @@ app.include_router(presence)
 app.include_router(sensors)
 app.include_router(storages)
 app.include_router(router_settings)
+app.include_router(router_services)
 app.include_router(systeminfo)
 app.include_router(users)
 app.include_router(voice)

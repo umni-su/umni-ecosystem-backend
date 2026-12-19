@@ -22,6 +22,23 @@ from services.scheduler.models.task_schedule import TaskSchedule
 
 class SchedulerService(BaseService):
     name = 'scheduler'
+    title = 'Scheduler service'
+    description = 'Runs scheduled background tasks'
+
+    def health(self) -> tuple[bool, str | None]:
+        if not self.running:
+            return False, 'Service is stopped'
+        if not scheduler.is_running():
+            return False, 'Scheduler loop is not running'
+        return True, None
+
+    def metrics(self) -> dict:
+        tasks = [info.model_dump(mode='json') for info in scheduler.get_all_tasks_info()]
+        return {
+            'scheduler_running': scheduler.is_running(),
+            'tasks_total': len(tasks),
+            'tasks': tasks,
+        }
 
     def run(self):
         # Создаем планировщик
