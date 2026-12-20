@@ -267,22 +267,26 @@ class CameraMediaHub:
 
 
 class MediaHubRegistry:
-    """Глобальный реестр hub'ов камер: camera_id -> CameraMediaHub."""
+    """Глобальный реестр hub'ов камер: (camera_id, source) -> CameraMediaHub.
 
-    _hubs: dict[int, CameraMediaHub] = {}
+    source='main' — основной RTSP-поток, source='analytics' — субпоток,
+    который декодирует AnalyticsStream для детекции (его же можно смотреть).
+    """
+
+    _hubs: dict[tuple[int, str], CameraMediaHub] = {}
     _lock = threading.Lock()
 
     @classmethod
-    def register(cls, hub: CameraMediaHub) -> None:
+    def register(cls, hub: CameraMediaHub, source: str = 'main') -> None:
         with cls._lock:
-            cls._hubs[hub.camera_id] = hub
+            cls._hubs[(hub.camera_id, source)] = hub
 
     @classmethod
-    def unregister(cls, camera_id: int) -> None:
+    def unregister(cls, camera_id: int, source: str = 'main') -> None:
         with cls._lock:
-            cls._hubs.pop(camera_id, None)
+            cls._hubs.pop((camera_id, source), None)
 
     @classmethod
-    def get(cls, camera_id: int) -> Optional[CameraMediaHub]:
+    def get(cls, camera_id: int, source: str = 'main') -> Optional[CameraMediaHub]:
         with cls._lock:
-            return cls._hubs.get(camera_id)
+            return cls._hubs.get((camera_id, source))

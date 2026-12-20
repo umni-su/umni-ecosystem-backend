@@ -16,7 +16,7 @@
 import random
 import threading
 import time
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
 
 import av
 import numpy as np
@@ -24,6 +24,9 @@ import numpy as np
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from services.cameras.utils.cameras_helpers import resize_width
+
+if TYPE_CHECKING:
+    from services.cameras.webrtc.media_hub import CameraMediaHub
 
 # Не чаще 4 раз в секунду отдаём кадр в детекцию: субпоток обычно 15-25 fps,
 # а аналитике достаточно свежего кадра на момент проверки.
@@ -40,9 +43,15 @@ class AnalyticsStream:
     поэтому трекер и запись остаются однопоточными.
     """
 
-    def __init__(self, camera_name: str, link: str):
+    def __init__(
+            self,
+            camera_name: str,
+            link: str,
+            hub: Optional["CameraMediaHub"] = None,
+    ):
         self.camera_name = camera_name
         self.link = link
+        self.hub = hub
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -112,6 +121,17 @@ class AnalyticsStream:
                     for frame in packet.decode():
                         if self._stop_event.is_set():
                             break
+                        # Просмотр потока распознавания через WebRTC: отдаём
+                        # сырые кадры субпотока в нативном fps, только если есть зрители.
+                        hub = self.hub
+                        if hub is not None and hub.has_video_subscribers():
+                            try:
+                                hub.publish_video(frame)
+                            except Exception as e:
+                                Logger.debug(
+                                    f"[{self.camera_name}] Analytics publish failed: {e}",
+                                    LoggerType.CAMERAS,
+                                )
                         now = time.monotonic()
                         if now - last_convert < 1.0 / _MAX_FRAME_RATE:
                             continue

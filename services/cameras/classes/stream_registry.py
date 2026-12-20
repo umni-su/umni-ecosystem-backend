@@ -147,9 +147,10 @@ class StreamRegistry:
                     height=getattr(stream, 'video_height', None),
                     video_codec=getattr(stream, 'video_codec', None),
                     viewers=(
-                        stream.media_hub.video_subscriber_count()
-                        if getattr(stream, 'media_hub', None) is not None
-                        else 0
+                        (stream.media_hub.video_subscriber_count()
+                         if getattr(stream, 'media_hub', None) is not None else 0)
+                        + (stream.analytics_hub.video_subscriber_count()
+                           if getattr(stream, 'analytics_hub', None) is not None else 0)
                     ),
                     frames_decoded=int(getattr(stream, 'frames_decoded', 0)),
                     detection_ms_last=round(float(getattr(stream, 'detection_ms_last', 0.0)), 2),

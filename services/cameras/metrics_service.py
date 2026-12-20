@@ -128,7 +128,10 @@ class CameraMetricsService:
                 thread_ids = stream.get_thread_ids()
                 cam_cpu = round(sum(thread_cpu.get(tid, 0.0) for tid in thread_ids), 2)
                 memory_mb = round(stream.memory_estimate_bytes() / (1024 * 1024), 3)
-                hub = getattr(stream, 'media_hub', None)
+                viewers = 0
+                for hub in (getattr(stream, 'media_hub', None), getattr(stream, 'analytics_hub', None)):
+                    if hub is not None:
+                        viewers += hub.video_subscriber_count()
                 point = {
                     't': now_ms,
                     'cpu': cam_cpu,
@@ -137,7 +140,7 @@ class CameraMetricsService:
                     'rss': rss_mb,
                     'fps': round(float(getattr(stream, 'fps', 0.0)), 2),
                     'detection_ms': round(float(getattr(stream, 'detection_ms_avg', 0.0)), 2),
-                    'viewers': hub.video_subscriber_count() if hub is not None else 0,
+                    'viewers': viewers,
                 }
                 samples[stream.id] = point
             except Exception:

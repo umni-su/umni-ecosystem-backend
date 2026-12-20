@@ -41,6 +41,12 @@ VIEW_PERMISSION = 'cameras:view'
 
 MIN_VIDEO_WIDTH = 16
 
+VIDEO_SOURCES = ('main', 'analytics')
+
+
+def _normalize_source(value) -> str:
+    return value if value in VIDEO_SOURCES else 'main'
+
 
 def _normalize_width(value, default: int | None = None) -> int | None:
     """Приводит ширину видео к допустимому диапазону [MIN..settings].
@@ -112,7 +118,8 @@ async def webrtc_endpoint(
             if msg_type == 'offer':
                 camera_id = int(message.get('camera_id'))
                 session_id = str(message.get('session_id') or uuid.uuid4())
-                hub = MediaHubRegistry.get(camera_id)
+                source = _normalize_source(message.get('source'))
+                hub = MediaHubRegistry.get(camera_id, source)
                 if hub is None:
                     await send({
                         'type': 'error',
@@ -138,7 +145,9 @@ async def webrtc_endpoint(
                 await close_session(session_id)
                 for stale_id in [
                     sid for sid, existing in sessions.items()
-                    if existing.camera_id == camera_id and sid != session_id
+                    if existing.camera_id == camera_id
+                    and existing.source == source
+                    and sid != session_id
                 ]:
                     await close_session(stale_id)
                 session = PeerSession(
@@ -147,6 +156,7 @@ async def webrtc_endpoint(
                     hub=hub,
                     send=send,
                     video_max_width=video_width,
+                    source=source,
                 )
                 sessions[session_id] = session
                 WebRTCManager.add_session(session)

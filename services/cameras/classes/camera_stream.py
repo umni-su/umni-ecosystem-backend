@@ -179,8 +179,10 @@ class CameraStream:
         self._rule_record_lock = threading.RLock()
         self._rule_recording: Optional[dict] = None
 
-        # WebRTC: раздача A/V кадров зрителям (создаётся в set_camera)
+        # WebRTC: раздача A/V кадров зрителям (создаётся в set_camera).
+        # analytics_hub — тот же субпоток, который декодирует AnalyticsStream.
         self.media_hub: Optional[CameraMediaHub] = None
+        self.analytics_hub: Optional[CameraMediaHub] = None
 
         self.set_camera(camera=camera)
         dmn = 'was_none'
@@ -297,10 +299,13 @@ class CameraStream:
             storage_root = os.path.abspath('./storage')
         self.path = os.path.join(storage_root, str(self.camera.id))
 
-        # WebRTC hub камеры: раздаёт уже декодированные кадры зрителям
+        # WebRTC hub'ы камеры: основной поток и поток распознавания (субпоток)
         if self.media_hub is None:
             self.media_hub = CameraMediaHub(camera_id=self.id)
             MediaHubRegistry.register(self.media_hub)
+        if self.analytics_hub is None:
+            self.analytics_hub = CameraMediaHub(camera_id=self.id)
+            MediaHubRegistry.register(self.analytics_hub, source='analytics')
 
         try:
             self.silence_pause = max(0.2, float(getattr(self.camera, 'detection_interval', 1.0) or 1.0))
@@ -369,7 +374,11 @@ class CameraStream:
             return
         self._stop_analytics()
         self._analytics_link = link
-        self._analytics = AnalyticsStream(camera_name=self.camera.name, link=link)
+        self._analytics = AnalyticsStream(
+            camera_name=self.camera.name,
+            link=link,
+            hub=self.analytics_hub,
+        )
         self._analytics.start()
         Logger.debug(
             f"[{self.camera.name}] Analytics stream started: {self.redact_link(link)}",
@@ -440,9 +449,9 @@ class CameraStream:
             analytics = self._analytics
             if analytics is not None:
                 total += analytics.memory_bytes()
-            hub = self.media_hub
-            if hub is not None:
-                total += hub.memory_estimate_bytes()
+            for hub in (self.media_hub, self.analytics_hub):
+                if hub is not None:
+                    total += hub.memory_estimate_bytes()
         except Exception:
             pass
         return total
@@ -457,12 +466,12 @@ class CameraStream:
         return ids
 
     def unregister(self) -> None:
-        """Снимает hub камеры с глобального реестра (при удалении камеры)."""
+        """Снимает hub'ы камеры с глобального реестра (при удалении камеры)."""
         self._stop_analytics()
-        hub = self.media_hub
         self.media_hub = None
-        if hub is not None:
-            MediaHubRegistry.unregister(self.id)
+        self.analytics_hub = None
+        MediaHubRegistry.unregister(self.id)
+        MediaHubRegistry.unregister(self.id, source='analytics')
 
     def has_live_frame(self) -> bool:
         now = time.time()

@@ -2526,3 +2526,9 @@ msgstr "Presets"
 
 msgid "Go"
 msgstr "Go"
+
+msgid "Main stream"
+msgstr "Main stream"
+
+msgid "Detection stream"
+msgstr "Detection stream"

@@ -55,9 +55,11 @@ class PeerSession:
             hub: CameraMediaHub,
             send: SendCallable,
             video_max_width: int | None = None,
+            source: str = 'main',
     ):
         self.session_id = session_id
         self.camera_id = camera_id
+        self.source = source
         self.hub = hub
         self._send = send
         self._closed = False

@@ -2731,3 +2731,9 @@ msgstr "Пресеты"
 
 msgid "Go"
 msgstr "Перейти"
+
+msgid "Main stream"
+msgstr "Основной поток"
+
+msgid "Detection stream"
+msgstr "Поток распознавания"
