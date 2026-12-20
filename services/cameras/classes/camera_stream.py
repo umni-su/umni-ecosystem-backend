@@ -596,9 +596,14 @@ class CameraStream:
             Logger.debug(f"[{self.camera.name}] publish_video failed: {e}", LoggerType.CAMERAS)
 
     def _publish_audio_frame(self, frame: av.AudioFrame) -> None:
-        """Публикует декодированный аудио-кадр WebRTC-зрителям (если они есть)."""
+        """Публикует декодированный аудио-кадр WebRTC-зрителям.
+
+        Не проверяем заранее наличие подписчиков: publish_audio сам выставит
+        флаг has_audio (нужен PeerSession для добавления аудиотрека) и выйдет,
+        если слушателей ещё нет.
+        """
         hub = self.media_hub
-        if hub is None or not hub.has_audio_subscribers():
+        if hub is None:
             return
         try:
             hub.publish_audio(frame)
@@ -845,6 +850,8 @@ class CameraStream:
                 self.video_width = None
                 self.video_height = None
                 self.video_codec = None
+                if self.media_hub is not None and len(self.input_container.streams.audio) > 0:
+                    self.media_hub.mark_audio_available()
                 if not self.camera.online:
                     CameraRepository.set_online(camera_id=self.camera.id)
                     Logger.info(

@@ -91,6 +91,11 @@ class CameraMediaHub:
         with self._lock:
             return self._audio_seen
 
+    def mark_audio_available(self) -> None:
+        """Камера отдаёт аудиопоток (флаг нужен до создания WebRTC-сессии)."""
+        with self._lock:
+            self._audio_seen = True
+
     def video_subscriber_count(self) -> int:
         with self._lock:
             return len(self._video_subs)

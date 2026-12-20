@@ -2737,3 +2737,9 @@ msgstr "Основной поток"
 
 msgid "Detection stream"
 msgstr "Поток распознавания"
+
+msgid "Mute"
+msgstr "Выключить звук"
+
+msgid "Unmute"
+msgstr "Включить звук"

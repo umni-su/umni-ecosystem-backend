@@ -2532,3 +2532,9 @@ msgstr "Main stream"
 
 msgid "Detection stream"
 msgstr "Detection stream"
+
+msgid "Mute"
+msgstr "Mute"
+
+msgid "Unmute"
+msgstr "Unmute"
