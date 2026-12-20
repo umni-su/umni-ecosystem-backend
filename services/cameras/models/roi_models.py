@@ -23,6 +23,12 @@ from services.cameras.enums.roi_enum import ROIEventType
 from models.camera_model import CameraModelWithRelations
 from services.cameras.models.roi_settings import ROISettings
 
+# Опорная сетка, в которой фронтенд хранит точки зон (ImageClickTracker).
+# В ней лежат доли кадра, поэтому перед наложением на кадр детекции
+# произвольного размера точки нужно масштабировать по осям.
+ROI_REF_WIDTH = 640
+ROI_REF_HEIGHT = 480
+
 
 class ROI(BaseModel):
     """
@@ -56,11 +62,19 @@ class ROI(BaseModel):
             raise ValueError("Color must be in HEX format (#RRGGBB or #RRGGBBAA)")
         return v
 
+    def scaled_points(self, width: int, height: int) -> np.ndarray:
+        """Точки ROI из опорной сетки 640×480 в пиксели кадра width×height."""
+        pts = np.array(self.points, dtype=np.float32)
+        if pts.size == 0:
+            return np.zeros((0, 1, 2), np.int32)
+        pts[:, 0] *= width / ROI_REF_WIDTH
+        pts[:, 1] *= height / ROI_REF_HEIGHT
+        return np.round(pts).astype(np.int32).reshape((-1, 1, 2))
+
     def get_mask(self, width: int, height: int) -> np.ndarray:
-        """Генерация маски для ROI"""
+        """Генерация маски для ROI в размере кадра детекции."""
         mask = np.zeros((height, width), dtype=np.uint8)
-        pts = np.array(self.points, np.int32).reshape((-1, 1, 2))
-        cv2.fillPoly(mask, [pts], 255)
+        cv2.fillPoly(mask, [self.scaled_points(width, height)], 255)
         return mask
 
     @property

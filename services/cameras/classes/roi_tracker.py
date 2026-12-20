@@ -491,7 +491,7 @@ class ROITracker:
         if active:
             overlay = frame.copy()
             for roi in active:
-                pts = np.array(roi.points, np.int32)
+                pts = roi.scaled_points(frame.shape[1], frame.shape[0])
                 cv2.fillPoly(overlay, [pts], roi.bgr_color)
                 cv2.polylines(overlay, [pts], True, (0, 255, 255), 3)
             cv2.addWeighted(overlay, 0.3, frame, 0.7, 0, frame)
