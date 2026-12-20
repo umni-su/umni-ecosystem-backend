@@ -49,6 +49,8 @@ class CameraBaseModel(CameraGetModel):
     primary: str | None = None
     secondary: str | None = None
     change_credentials: bool = False
+    onvif: bool = False
+    onvif_port: int = Field(default=80, ge=1, le=65535)
 
     @computed_field
     @property

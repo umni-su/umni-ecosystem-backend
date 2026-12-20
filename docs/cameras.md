@@ -24,6 +24,30 @@
   масштабирование под ширину зрителя выполняется один раз на зрителя,
   аудиотрек добавляется только если у камеры есть звук.
 
+## ONVIF
+
+Модуль `classes/onvif/` — минимальный SOAP-клиент (SOAP 1.2 + WS-Security
+UsernameToken, `requests` + `xml.etree`, без внешних библиотек). ONVIF не
+заменяет RTSP: он только помогает узнать RTSP-ссылки и управлять PTZ.
+
+- `onvif` / `onvif_port` в `cameras` — флаг и HTTP-порт устройства (обычно 80),
+  отдельно от RTSP-порта `port`.
+- `POST /api/cameras/onvif/probe` — `GetDeviceInformation`, `GetCapabilities`,
+  `GetProfiles`, `GetStreamUri` по введённым адресу/учёткам.
+- `POST /api/cameras/{id}/onvif/sync` — то же по сохранённым учёткам камеры.
+  Полученные пути RTSP сохраняются в `primary`/`secondary` (как `1/1?...`),
+  порт — в `port`, креды из URI вырезаются. Если у субпотока другой порт,
+  в поле попадёт полный URI; `CameraStream.prepare_link` поддерживает оба варианта.
+- `GET /api/cameras/{id}/onvif/ptz` — поддержка PTZ и список пресетов.
+- `POST /api/cameras/{id}/onvif/ptz/move` — `up|down|left|right|zoom_in|zoom_out`.
+  Каждый вызов — ограниченный шаг: `ContinuousMove`, пауза `duration_ms`,
+  гарантированный `Stop`, чтобы камера не крутилась при потере связи.
+- `POST /api/cameras/{id}/onvif/ptz/goto` — переход к пресету камеры.
+
+В UI: переключатель ONVIF и кнопка «Получить потоки по ONVIF» в форме камеры,
+панель PTZ на странице камеры (показывается только если камера сообщила
+поддержку PTZ).
+
 ## Метрики
 
 `GET /api/cameras/streams` (право `cameras:view`) возвращает

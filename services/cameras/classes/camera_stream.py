@@ -236,6 +236,13 @@ class CameraStream:
         stream = camera.primary
         if secondary and camera.secondary:
             stream = camera.secondary
+        # ONVIF возвращает полный RTSP URI (с портом и query-параметрами) —
+        # используем его как есть, лишь добавляя креды камеры.
+        if stream and '://' in stream:
+            scheme, rest = stream.split('://', 1)
+            if '@' in rest.split('/', 1)[0]:
+                return stream
+            return f'{scheme}://{userinfo}{rest}'
         port = 554
         if camera.port is not None:
             port = camera.port

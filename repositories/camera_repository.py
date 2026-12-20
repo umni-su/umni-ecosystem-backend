@@ -168,6 +168,8 @@ class CameraRepository(BaseRepository):
                     model.password = None
             camera.primary = model.primary
             camera.secondary = model.secondary
+            camera.onvif = model.onvif
+            camera.onvif_port = model.onvif_port
             return camera
 
         except Exception as e:

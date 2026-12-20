@@ -24,9 +24,18 @@ from classes.auth.auth import Auth
 from classes.l10n.l10n import _
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
+from classes.onvif import OnvifError, OnvifService
+from classes.onvif.models import (
+    OnvifProbeRequest,
+    OnvifProbeResponse,
+    OnvifPtzGotoRequest,
+    OnvifPtzInfoResponse,
+    OnvifPtzMoveRequest,
+    OnvifSyncRequest,
+)
 from classes.permissions.permission_decorators import register_permission, register_permission_category, \
     register_category_permissions
-from classes.permissions.permission_dependency import check_permission
+from classes.permissions.permission_dependency import check_permission, check_any_permission
 from classes.storages.camera_storage import CameraStorage
 from models.camera_area_model import CameraAreaBaseModel
 from models.camera_event_model import CameraEventModel, CameraEventBaseModel
@@ -112,6 +121,83 @@ def get_streams_as_list(
         user: Annotated[UserResponseOut, Depends(check_permission("cameras:view"))]
 ):
     return StreamRegistry.get_streams_as_models()
+
+
+def _get_camera_or_404(camera_id: int) -> CameraModelWithRelations:
+    camera = CameraRepository.get_camera(camera_id)
+    if camera is None:
+        raise HTTPException(status_code=404, detail="Camera not found")
+    return camera
+
+
+@cameras.post('/onvif/probe', response_model=OnvifProbeResponse)
+def onvif_probe(
+        model: OnvifProbeRequest,
+        user: Annotated[UserResponseOut, Depends(
+            check_any_permission("cameras:create", "cameras:update")
+        )]
+):
+    try:
+        return OnvifService.probe(model.ip, model.port, model.username, model.password)
+    except OnvifError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@cameras.post('/{camera_id}/onvif/sync', response_model=OnvifProbeResponse)
+def onvif_sync(
+        camera_id: int,
+        user: Annotated[UserResponseOut, Depends(check_permission("cameras:update"))],
+        model: OnvifSyncRequest | None = None,
+):
+    camera = _get_camera_or_404(camera_id)
+    try:
+        return OnvifService.probe_camera(
+            camera,
+            ip=model.ip if model is not None else None,
+            port=model.port if model is not None else None,
+        )
+    except OnvifError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@cameras.get('/{camera_id}/onvif/ptz', response_model=OnvifPtzInfoResponse)
+def get_camera_ptz(
+        camera_id: int,
+        user: Annotated[UserResponseOut, Depends(check_permission("cameras:view"))]
+):
+    camera = _get_camera_or_404(camera_id)
+    try:
+        return OnvifService.ptz_info(camera)
+    except OnvifError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@cameras.post('/{camera_id}/onvif/ptz/move')
+def move_camera_ptz(
+        camera_id: int,
+        model: OnvifPtzMoveRequest,
+        user: Annotated[UserResponseOut, Depends(check_permission("cameras:update"))]
+):
+    camera = _get_camera_or_404(camera_id)
+    try:
+        OnvifService.ptz_move(camera, model)
+    except OnvifError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    return SuccessResponse(success=True)
+
+
+@cameras.post('/{camera_id}/onvif/ptz/goto')
+def goto_camera_preset(
+        camera_id: int,
+        model: OnvifPtzGotoRequest,
+        user: Annotated[UserResponseOut, Depends(check_permission("cameras:update"))]
+):
+    camera = _get_camera_or_404(camera_id)
+    try:
+        OnvifService.ptz_goto_preset(camera, model.token)
+    except OnvifError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    return SuccessResponse(success=True)
 
 
 @cameras.get('/{camera_id}/metrics/history')

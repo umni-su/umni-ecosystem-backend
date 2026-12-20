@@ -2469,3 +2469,60 @@ msgstr "Failed to delete command"
 
 msgid "System info collector is not running"
 msgstr "System info collector is not running"
+
+msgid "ONVIF"
+msgstr "ONVIF"
+
+msgid "ONVIF port"
+msgstr "ONVIF port"
+
+msgid "Get streams via ONVIF"
+msgstr "Get streams via ONVIF"
+
+msgid "ONVIF device"
+msgstr "ONVIF device"
+
+msgid "Serial number"
+msgstr "Serial number"
+
+msgid "PTZ supported"
+msgstr "PTZ supported"
+
+msgid "PTZ not supported"
+msgstr "PTZ not supported"
+
+msgid "Primary stream profile"
+msgstr "Primary stream profile"
+
+msgid "Secondary stream profile"
+msgstr "Secondary stream profile"
+
+msgid "IP address is required"
+msgstr "IP address is required"
+
+msgid "Camera returned no profiles"
+msgstr "Camera returned no profiles"
+
+msgid "Streams filled, save the camera"
+msgstr "Streams filled, save the camera"
+
+msgid "ONVIF request failed"
+msgstr "ONVIF request failed"
+
+msgid "Move up"
+msgstr "Move up"
+
+msgid "Move down"
+msgstr "Move down"
+
+msgid "Move left"
+msgstr "Move left"
+
+msgid "Move right"
+msgstr "Move right"
+
+msgid "Presets"
+msgstr "Presets"
+
+msgid "Go"
+msgstr "Go"

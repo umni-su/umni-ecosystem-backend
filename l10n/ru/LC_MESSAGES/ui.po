@@ -2674,3 +2674,60 @@ msgstr "Не удалось удалить команду"
 
 msgid "System info collector is not running"
 msgstr "Сборщик системной информации не запущен"
+
+msgid "ONVIF"
+msgstr "ONVIF"
+
+msgid "ONVIF port"
+msgstr "Порт ONVIF"
+
+msgid "Get streams via ONVIF"
+msgstr "Получить потоки по ONVIF"
+
+msgid "ONVIF device"
+msgstr "Устройство ONVIF"
+
+msgid "Serial number"
+msgstr "Серийный номер"
+
+msgid "PTZ supported"
+msgstr "PTZ поддерживается"
+
+msgid "PTZ not supported"
+msgstr "PTZ не поддерживается"
+
+msgid "Primary stream profile"
+msgstr "Профиль основного потока"
+
+msgid "Secondary stream profile"
+msgstr "Профиль субпотока"
+
+msgid "IP address is required"
+msgstr "Укажите IP-адрес"
+
+msgid "Camera returned no profiles"
+msgstr "Камера не вернула профили"
+
+msgid "Streams filled, save the camera"
+msgstr "Потоки заполнены, сохраните камеру"
+
+msgid "ONVIF request failed"
+msgstr "Ошибка запроса ONVIF"
+
+msgid "Move up"
+msgstr "Вверх"
+
+msgid "Move down"
+msgstr "Вниз"
+
+msgid "Move left"
+msgstr "Влево"
+
+msgid "Move right"
+msgstr "Вправо"
+
+msgid "Presets"
+msgstr "Пресеты"
+
+msgid "Go"
+msgstr "Перейти"

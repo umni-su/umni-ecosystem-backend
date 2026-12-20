@@ -80,6 +80,14 @@ class CameraEntityBase:
         default=False,
         index=True
     )
+    # ONVIF: управление/обнаружение камеры по HTTP, отдельно от RTSP-порта
+    onvif: bool = Field(
+        default=False
+    )
+    onvif_port: int = Field(
+        default=80,
+        nullable=False
+    )
 
 
 class CameraEntityConnection:
