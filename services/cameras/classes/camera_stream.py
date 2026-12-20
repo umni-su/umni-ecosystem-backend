@@ -1297,10 +1297,16 @@ class CameraStream:
                     if self.need_skip or self.need_restart:
                         break
 
+                    # В ONVIF-профилях камера может отдавать служебный DataStream
+                    # (метаданные) — у него нет decode(), такие пакеты пропускаем.
+                    stream = packet.stream
+                    if stream is None or stream.type not in ('video', 'audio') or not hasattr(stream, 'decode'):
+                        continue
+
                     # Пакетный путь записи: ring-buffer для преролла и
                     # stream copy в активный контейнер (до декодирования,
                     # чтобы не зависеть от него и не перекодировать).
-                    if packet.stream is not None and packet.stream.type == 'video':
+                    if stream.type == 'video':
                         self._remember_video_packet(packet)
                         with self._container_lock:
                             self._mux_video_packet_copy(packet)
