@@ -69,6 +69,16 @@ class PtzTarget:
     xaddr: str
     namespace: str
     profile_token: str
+    zoom_supported: bool = True
+
+
+# Элементы PTZConfiguration, по которым камера заявляет поддержку зума
+_ZOOM_CONFIG_TAGS = {
+    'ZoomLimits',
+    'DefaultAbsoluteZoomPositionSpace',
+    'DefaultRelativeZoomTranslationSpace',
+    'DefaultContinuousZoomVelocitySpace',
+}
 
 
 def _local(tag: str) -> str:
@@ -433,11 +443,43 @@ class OnvifClient:
         if not profiles:
             return None
         profile = next((p for p in profiles if p.get('ptz_config_token')), None) or profiles[0]
-        return PtzTarget(
+        target = PtzTarget(
             xaddr=caps['ptz'],
             namespace=caps['ptz_ns'],
             profile_token=profile['token'],
         )
+        zoom_supported = True
+        try:
+            zoom_supported = self._ptz_zoom_supported(target, profile.get('ptz_config_token'))
+        except OnvifError:
+            # Не смогли прочитать конфигурацию — не скрываем зум ошибочно
+            zoom_supported = True
+        return PtzTarget(
+            xaddr=target.xaddr,
+            namespace=target.namespace,
+            profile_token=target.profile_token,
+            zoom_supported=zoom_supported,
+        )
+
+    def _ptz_zoom_supported(self, target: PtzTarget, config_token: Optional[str]) -> bool:
+        body = f'<tptz:GetConfigurations xmlns:tptz="{target.namespace}"/>'
+        root = self._call(target.xaddr, target.namespace, 'GetConfigurations', body)
+        configs: dict[str, bool] = {}
+        for node in root.iter():
+            if _local(node.tag) != 'PTZConfiguration':
+                continue
+            token = node.attrib.get('token') or ''
+            zoom = any(
+                _local(el.tag) in _ZOOM_CONFIG_TAGS
+                for el in node.iter()
+                if el is not node
+            )
+            configs[token] = zoom
+        if not configs:
+            return True
+        if config_token and config_token in configs:
+            return configs[config_token]
+        return any(configs.values())
 
     def _ptz_call(self, target: PtzTarget, action: str, body: str) -> ET.Element:
         return self._call(target.xaddr, target.namespace, action, body)

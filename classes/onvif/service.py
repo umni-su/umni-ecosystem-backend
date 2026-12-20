@@ -202,7 +202,11 @@ class OnvifService:
             ]
         except OnvifError as e:
             Logger.warn(f'[{camera.name}] ONVIF GetPresets failed: {e}', LoggerType.CAMERAS)
-        return OnvifPtzInfoResponse(supported=True, presets=presets)
+        return OnvifPtzInfoResponse(
+            supported=True,
+            zoom_supported=target.zoom_supported,
+            presets=presets,
+        )
 
     @classmethod
     def ptz_move(cls, camera: "CameraModelWithRelations", request: OnvifPtzMoveRequest) -> None:

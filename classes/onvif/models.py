@@ -67,6 +67,7 @@ class OnvifPresetModel(BaseModel):
 
 class OnvifPtzInfoResponse(BaseModel):
     supported: bool = False
+    zoom_supported: bool = False
     presets: list[OnvifPresetModel] = []
 
 
