@@ -38,7 +38,7 @@ class CameraAreaEntityBase:
     )
     priority: Optional[int] = Field(
         nullable=False,
-        default=EventPriorityEnum.ALERT
+        default=EventPriorityEnum.ALERT.value
     )
     active: bool = Field(
         sa_column=Column(

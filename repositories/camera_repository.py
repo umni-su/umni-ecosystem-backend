@@ -72,31 +72,34 @@ class CameraRepository(BaseRepository):
             try:
                 camera = cls.prepare_camera(model, CameraEntity())
                 sess.add(camera)
-                ### sess.commit()
-
+                sess.flush()
                 return CameraModelWithRelations.model_validate(
                     camera.to_dict(
                         include_relationships=True
                     )
                 )
             except Exception as e:
-                Logger.err(str(e))
+                Logger.err(f"add_camera error - {e}", LoggerType.CAMERAS)
+                return None
 
     @classmethod
     def update_camera(cls, model: CameraBaseModel):
         with write_session() as sess:
             try:
                 camera_orm = sess.get(CameraEntity, model.id)
+                if camera_orm is None:
+                    return None
                 camera = cls.prepare_camera(model, camera_orm)
                 sess.add(camera)
-
+                sess.flush()
                 return CameraModelWithRelations.model_validate(
                     camera.to_dict(
                         include_relationships=True
                     )
                 )
             except Exception as e:
-                Logger.err(str(e))
+                Logger.err(f"update_camera error - {e}", LoggerType.CAMERAS)
+                return None
 
     @classmethod
     def delete_camera(cls, camera_id: int) -> bool:
@@ -148,7 +151,9 @@ class CameraRepository(BaseRepository):
             camera.active = model.active
             camera.alerts = model.alerts
             camera.record = model.record
-            camera.record_mode = None if model.record_mode is None else model.record_mode.value
+            camera.record_mode = (
+                int(model.record_mode.value) if model.record_mode is not None else None
+            )
             camera.record_duration = model.record_duration
             camera.pre_roll_seconds = model.pre_roll_seconds
             camera.post_roll_seconds = model.post_roll_seconds
@@ -174,3 +179,4 @@ class CameraRepository(BaseRepository):
 
         except Exception as e:
             Logger.err(f"[{camera.name}] prepare_camera error - {e}", LoggerType.APP)
+            raise

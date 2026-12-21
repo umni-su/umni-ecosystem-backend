@@ -110,7 +110,13 @@ def add_camera(
     if model.location_id is not None and LocationRepository.get_location(model.location_id) is None:
         raise HTTPException(404, "Location not found")
     _validate_stream_storage(model.storage_id)
-    camera = CameraRepository.add_camera(model)
+    try:
+        camera = CameraRepository.add_camera(model)
+    except Exception as e:
+        Logger.err(f"Failed to add camera: {e}", LoggerType.CAMERAS)
+        camera = None
+    if camera is None:
+        raise HTTPException(status_code=500, detail="Failed to add camera")
     return camera
 
 
@@ -221,7 +227,13 @@ def update_camera(
     if model.location_id is not None and LocationRepository.get_location(model.location_id) is None:
         raise HTTPException(404, "Location not found")
     _validate_stream_storage(model.storage_id)
-    camera = CameraRepository.update_camera(model)
+    try:
+        camera = CameraRepository.update_camera(model)
+    except Exception as e:
+        Logger.err(f"Failed to update camera: {e}", LoggerType.CAMERAS)
+        camera = None
+    if camera is None:
+        raise HTTPException(status_code=500, detail="Failed to update camera")
     return camera
 
 

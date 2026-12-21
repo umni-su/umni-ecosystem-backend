@@ -50,7 +50,7 @@ class CameraEntityBase:
         index=True
     )
     record_mode: Optional[int] = Field(
-        default=CameraRecordTypeEnum.DETECTION_VIDEO
+        default=None
     )
     record_duration: Optional[int] = Field(
         default=None
