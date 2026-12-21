@@ -2649,3 +2649,6 @@ msgstr "Time format"
 
 msgid "Position"
 msgstr "Position"
+
+msgid "Settings are reported by the camera; firmware may ignore them"
+msgstr "Settings are reported by the camera; firmware may ignore them"

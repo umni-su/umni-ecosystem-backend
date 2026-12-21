@@ -2854,3 +2854,6 @@ msgstr "Формат времени"
 
 msgid "Position"
 msgstr "Позиция"
+
+msgid "Settings are reported by the camera; firmware may ignore them"
+msgstr "Настройки заявлены камерой; прошивка может их игнорировать"
