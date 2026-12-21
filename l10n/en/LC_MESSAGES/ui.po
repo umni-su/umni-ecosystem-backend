@@ -2586,3 +2586,66 @@ msgstr "Camera deleted"
 
 msgid "Failed to delete camera"
 msgstr "Failed to delete camera"
+
+msgid "Image settings"
+msgstr "Image settings"
+
+msgid "Contrast"
+msgstr "Contrast"
+
+msgid "Saturation"
+msgstr "Saturation"
+
+msgid "Sharpness"
+msgstr "Sharpness"
+
+msgid "Backlight"
+msgstr "Backlight"
+
+msgid "Backlight level"
+msgstr "Backlight level"
+
+msgid "Exposure"
+msgstr "Exposure"
+
+msgid "WDR"
+msgstr "WDR"
+
+msgid "WDR level"
+msgstr "WDR level"
+
+msgid "White balance"
+msgstr "White balance"
+
+msgid "IR cut filter"
+msgstr "IR cut filter"
+
+msgid "Add OSD"
+msgstr "Add OSD"
+
+msgid "Edit OSD"
+msgstr "Edit OSD"
+
+msgid "Delete OSD"
+msgstr "Delete OSD"
+
+msgid "OSD text type"
+msgstr "OSD text type"
+
+msgid "OSD element will be removed from the camera"
+msgstr "OSD element will be removed from the camera"
+
+msgid "No OSD configured"
+msgstr "No OSD configured"
+
+msgid "Text"
+msgstr "Text"
+
+msgid "Date format"
+msgstr "Date format"
+
+msgid "Time format"
+msgstr "Time format"
+
+msgid "Position"
+msgstr "Position"

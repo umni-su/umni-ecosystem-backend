@@ -95,3 +95,106 @@ class OnvifPtzMoveRequest(BaseModel):
 
 class OnvifPtzGotoRequest(BaseModel):
     token: str
+
+
+class OnvifImagingRangeModel(BaseModel):
+    min: float
+    max: float
+
+
+class OnvifImagingSettingsModel(BaseModel):
+    brightness: Optional[float] = None
+    contrast: Optional[float] = None
+    saturation: Optional[float] = None
+    sharpness: Optional[float] = None
+    backlight_mode: Optional[str] = None
+    backlight_level: Optional[float] = None
+    exposure_mode: Optional[str] = None
+    wide_dynamic_range_mode: Optional[str] = None
+    wide_dynamic_range_level: Optional[float] = None
+    white_balance_mode: Optional[str] = None
+    ir_cut_filter: Optional[str] = None
+
+
+class OnvifImagingOptionsModel(BaseModel):
+    brightness: Optional[OnvifImagingRangeModel] = None
+    contrast: Optional[OnvifImagingRangeModel] = None
+    saturation: Optional[OnvifImagingRangeModel] = None
+    sharpness: Optional[OnvifImagingRangeModel] = None
+    backlight_level: Optional[OnvifImagingRangeModel] = None
+    wide_dynamic_range_level: Optional[OnvifImagingRangeModel] = None
+    backlight_modes: list[str] = []
+    exposure_modes: list[str] = []
+    wide_dynamic_range_modes: list[str] = []
+    white_balance_modes: list[str] = []
+    ir_cut_filters: list[str] = []
+
+
+class OnvifImagingInfoResponse(BaseModel):
+    supported: bool = False
+    settings: OnvifImagingSettingsModel = Field(default_factory=OnvifImagingSettingsModel)
+    options: OnvifImagingOptionsModel = Field(default_factory=OnvifImagingOptionsModel)
+
+
+class OnvifImagingUpdateRequest(BaseModel):
+    brightness: Optional[float] = None
+    contrast: Optional[float] = None
+    saturation: Optional[float] = None
+    sharpness: Optional[float] = None
+    backlight_mode: Optional[str] = None
+    backlight_level: Optional[float] = None
+    exposure_mode: Optional[str] = None
+    wide_dynamic_range_mode: Optional[str] = None
+    wide_dynamic_range_level: Optional[float] = None
+    white_balance_mode: Optional[str] = None
+    ir_cut_filter: Optional[str] = None
+
+
+class OnvifOsdItemModel(BaseModel):
+    token: str
+    type: str = 'Text'
+    text_type: Optional[str] = None
+    plain_text: Optional[str] = None
+    date_format: Optional[str] = None
+    time_format: Optional[str] = None
+    position_type: Optional[str] = 'UpperLeft'
+    x: Optional[float] = None
+    y: Optional[float] = None
+
+
+class OnvifOsdOptionsModel(BaseModel):
+    total: int = 0
+    plain_text: int = 0
+    date: int = 0
+    time: int = 0
+    datetime: int = 0
+    image: int = 0
+    types: list[str] = []
+    positions: list[str] = []
+    text_types: list[str] = []
+    date_formats: list[str] = []
+    time_formats: list[str] = []
+    font_size_min: Optional[int] = None
+    font_size_max: Optional[int] = None
+
+
+class OnvifOsdInfoResponse(BaseModel):
+    supported: bool = False
+    osds: list[OnvifOsdItemModel] = []
+    options: OnvifOsdOptionsModel = Field(default_factory=OnvifOsdOptionsModel)
+
+
+class OnvifOsdSaveRequest(BaseModel):
+    token: Optional[str] = None
+    type: str = 'Text'
+    text_type: str = 'Plain'
+    plain_text: str = ''
+    date_format: Optional[str] = None
+    time_format: Optional[str] = None
+    position_type: str = 'UpperLeft'
+    x: Optional[float] = None
+    y: Optional[float] = None
+
+
+class OnvifOsdDeleteRequest(BaseModel):
+    token: str

@@ -39,6 +39,8 @@ DEVICE_NS = 'http://www.onvif.org/ver10/device/wsdl'
 MEDIA_NS = 'http://www.onvif.org/ver10/media/wsdl'
 PTZ10_NS = 'http://www.onvif.org/ver10/ptz/wsdl'
 PTZ20_NS = 'http://www.onvif.org/ver20/ptz/wsdl'
+IMAGING10_NS = 'http://www.onvif.org/ver10/imaging/wsdl'
+IMAGING20_NS = 'http://www.onvif.org/ver20/imaging/wsdl'
 SCHEMA_NS = 'http://www.onvif.org/ver10/schema'
 WSSE_NS = 'http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd'
 WSU_NS = 'http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd'
@@ -132,6 +134,26 @@ def _float_or_none(value: Optional[str]) -> Optional[float]:
         return float(value) if value is not None else None
     except (TypeError, ValueError):
         return None
+
+
+def _children(elem: Optional[ET.Element], name: str) -> list[ET.Element]:
+    if elem is None:
+        return []
+    return [child for child in elem if _local(child.tag) == name]
+
+
+def _text_children(elem: Optional[ET.Element], name: str) -> list[str]:
+    return [(child.text or '').strip() for child in _children(elem, name) if child.text]
+
+
+def _range_of(node: Optional[ET.Element]) -> Optional[dict]:
+    if node is None:
+        return None
+    lo = _float_or_none(_path_text(node, 'Min'))
+    hi = _float_or_none(_path_text(node, 'Max'))
+    if lo is None or hi is None:
+        return None
+    return {'min': lo, 'max': hi}
 
 
 def _host_for_url(host: str) -> str:
@@ -375,6 +397,16 @@ class OnvifClient:
                 # Без GetServices устройство, скорее всего, старого поколения (ver10).
                 ptz_ns = PTZ10_NS if not services else PTZ20_NS
 
+        imaging_services = [s for s in services if '/imaging/wsdl' in s['namespace'].lower()]
+        imaging = caps.get('imaging')
+        imaging_ns = None
+        if imaging_services:
+            preferred = next((s for s in imaging_services if '/ver20/' in s['namespace'].lower()), imaging_services[0])
+            imaging = preferred['xaddr']
+            imaging_ns = preferred['namespace']
+        elif imaging:
+            imaging_ns = IMAGING20_NS if '/ver20/' in imaging else IMAGING10_NS
+
         if not media:
             raise OnvifError('ONVIF media service not found')
 
@@ -384,6 +416,8 @@ class OnvifClient:
             'ptz': ptz,
             'ptz_ns': ptz_ns,
             'events': events,
+            'imaging': imaging,
+            'imaging_ns': imaging_ns,
             'services': services,
         }
         return self._caps
@@ -404,6 +438,7 @@ class OnvifClient:
             if not token:
                 continue
             ptz_cfg = _child(node, 'PTZConfiguration')
+            vs_cfg = _child(node, 'VideoSourceConfiguration')
             profiles.append({
                 'token': token,
                 'name': _path_text(node, 'Name') or token,
@@ -412,6 +447,8 @@ class OnvifClient:
                 'height': _int_or_none(_path_text(node, 'VideoEncoderConfiguration', 'Resolution', 'Height')),
                 'fps': _float_or_none(_path_text(node, 'VideoEncoderConfiguration', 'RateControl', 'FrameRateLimit')),
                 'ptz_config_token': ptz_cfg.attrib.get('token') if ptz_cfg is not None else None,
+                'video_source_config_token': vs_cfg.attrib.get('token') if vs_cfg is not None else None,
+                'video_source_token': _path_text(vs_cfg, 'SourceToken') if vs_cfg is not None else None,
             })
         return profiles
 
@@ -535,3 +572,265 @@ class OnvifClient:
             f'</tptz:GotoPreset>'
         )
         self._ptz_call(target, 'GotoPreset', body)
+
+    # ---------- Imaging ----------
+
+    def _imaging_context(self) -> tuple[str, str, str]:
+        caps = self.discover()
+        xaddr = caps.get('imaging')
+        ns = caps.get('imaging_ns')
+        if not xaddr or not ns:
+            raise OnvifUnsupportedError('Camera does not support ONVIF imaging')
+        profiles = self.get_profiles()
+        token = next((p.get('video_source_token') for p in profiles if p.get('video_source_token')), None)
+        if not token:
+            raise OnvifUnsupportedError('ONVIF video source not found')
+        return xaddr, ns, token
+
+    def _imaging_call(self, xaddr: str, ns: str, token: str, action: str, payload: str = '') -> ET.Element:
+        body = (
+            f'<timg:{action} xmlns:timg="{ns}">'
+            f'<timg:VideoSourceToken>{escape(token)}</timg:VideoSourceToken>'
+            f'{payload}</timg:{action}>'
+        )
+        return self._call(xaddr, ns, action, body)
+
+    @staticmethod
+    def _parse_imaging_settings(elem: ET.Element) -> dict:
+        return {
+            'brightness': _float_or_none(_path_text(elem, 'Brightness')),
+            'contrast': _float_or_none(_path_text(elem, 'Contrast')),
+            'saturation': _float_or_none(_path_text(elem, 'ColorSaturation')),
+            'sharpness': _float_or_none(_path_text(elem, 'Sharpness')),
+            'backlight_mode': _path_text(elem, 'BacklightCompensation', 'Mode'),
+            'backlight_level': _float_or_none(_path_text(elem, 'BacklightCompensation', 'Level')),
+            'exposure_mode': _path_text(elem, 'Exposure', 'Mode'),
+            'wide_dynamic_range_mode': _path_text(elem, 'WideDynamicRange', 'Mode'),
+            'wide_dynamic_range_level': _float_or_none(_path_text(elem, 'WideDynamicRange', 'Level')),
+            'white_balance_mode': _path_text(elem, 'WhiteBalance', 'Mode'),
+            'ir_cut_filter': _path_text(elem, 'IrCutFilter'),
+        }
+
+    @staticmethod
+    def _parse_imaging_options(elem: Optional[ET.Element]) -> dict:
+        if elem is None:
+            return {}
+        backlight = _child(elem, 'BacklightCompensation')
+        wdr = _child(elem, 'WideDynamicRange')
+        return {
+            'brightness': _range_of(_child(elem, 'Brightness')),
+            'contrast': _range_of(_child(elem, 'Contrast')),
+            'saturation': _range_of(_child(elem, 'ColorSaturation')),
+            'sharpness': _range_of(_child(elem, 'Sharpness')),
+            'backlight_level': _range_of(_child(backlight, 'Level')) if backlight is not None else None,
+            'wide_dynamic_range_level': _range_of(_child(wdr, 'Level')) if wdr is not None else None,
+            'backlight_modes': _text_children(backlight, 'Mode'),
+            'exposure_modes': _text_children(_child(elem, 'Exposure'), 'Mode'),
+            'wide_dynamic_range_modes': _text_children(wdr, 'Mode'),
+            'white_balance_modes': _text_children(_child(elem, 'WhiteBalance'), 'Mode'),
+            'ir_cut_filters': _text_children(elem, 'IrCutFilterModes'),
+        }
+
+    def get_imaging_info(self) -> dict:
+        xaddr, ns, token = self._imaging_context()
+        settings_root = self._imaging_call(xaddr, ns, token, 'GetImagingSettings')
+        settings_el = _find(settings_root, 'ImagingSettings')
+        if settings_el is None:
+            raise OnvifError('ONVIF imaging settings not found')
+        options_root = self._imaging_call(xaddr, ns, token, 'GetOptions')
+        options_el = _find(options_root, 'ImagingOptions')
+        return {
+            'settings': self._parse_imaging_settings(settings_el),
+            'options': self._parse_imaging_options(options_el),
+        }
+
+    @staticmethod
+    def _apply_imaging_patch(settings_el: ET.Element, patch: dict) -> ET.Element:
+        def ensure_child(parent: ET.Element, name: str) -> ET.Element:
+            node = _child(parent, name)
+            if node is None:
+                node = ET.SubElement(parent, f'{{{SCHEMA_NS}}}{name}')
+            return node
+
+        def set_value(parent: ET.Element, name: str, value) -> None:
+            node = ensure_child(parent, name)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                node.text = f'{float(value):g}'
+            else:
+                node.text = str(value)
+
+        simple = {
+            'brightness': 'Brightness',
+            'contrast': 'Contrast',
+            'saturation': 'ColorSaturation',
+            'sharpness': 'Sharpness',
+            'ir_cut_filter': 'IrCutFilter',
+        }
+        nested = {
+            'backlight_mode': ('BacklightCompensation', 'Mode'),
+            'backlight_level': ('BacklightCompensation', 'Level'),
+            'exposure_mode': ('Exposure', 'Mode'),
+            'wide_dynamic_range_mode': ('WideDynamicRange', 'Mode'),
+            'wide_dynamic_range_level': ('WideDynamicRange', 'Level'),
+            'white_balance_mode': ('WhiteBalance', 'Mode'),
+        }
+        for key, name in simple.items():
+            value = patch.get(key)
+            if value is not None:
+                set_value(settings_el, name, value)
+        for key, (parent_name, child_name) in nested.items():
+            value = patch.get(key)
+            if value is not None:
+                parent = ensure_child(settings_el, parent_name)
+                set_value(parent, child_name, value)
+        return settings_el
+
+    def update_imaging(self, patch: dict) -> dict:
+        xaddr, ns, token = self._imaging_context()
+        settings_root = self._imaging_call(xaddr, ns, token, 'GetImagingSettings')
+        settings_el = _find(settings_root, 'ImagingSettings')
+        if settings_el is None:
+            raise OnvifError('ONVIF imaging settings not found')
+        settings_el = self._apply_imaging_patch(settings_el, patch)
+        fragment = ET.tostring(settings_el, encoding='unicode')
+        body = (
+            f'<timg:SetImagingSettings xmlns:timg="{ns}">'
+            f'<timg:VideoSourceToken>{escape(token)}</timg:VideoSourceToken>'
+            f'{fragment}</timg:SetImagingSettings>'
+        )
+        self._call(xaddr, ns, 'SetImagingSettings', body)
+        return self.get_imaging_info()
+
+    # ---------- OSD ----------
+
+    def _osd_context(self) -> tuple[str, str]:
+        caps = self.discover()
+        media = caps.get('media')
+        if not media:
+            raise OnvifUnsupportedError('ONVIF media service not found')
+        profiles = self.get_profiles()
+        config_token = next(
+            (p.get('video_source_config_token') for p in profiles if p.get('video_source_config_token')),
+            None,
+        )
+        if not config_token:
+            raise OnvifUnsupportedError('ONVIF video source configuration not found')
+        return media, config_token
+
+    @staticmethod
+    def _parse_osd_options(elem: ET.Element) -> dict:
+        maximum = _child(elem, 'MaximumNumberOfOSDs')
+        attrs = maximum.attrib if maximum is not None else {}
+
+        def int_attr(name: str) -> int:
+            try:
+                return int(float(attrs.get(name, 0)))
+            except (TypeError, ValueError):
+                return 0
+
+        text_option = _child(elem, 'TextOption')
+        return {
+            'total': int_attr('Total'),
+            'plain_text': int_attr('PlainText'),
+            'date': int_attr('Date'),
+            'time': int_attr('Time'),
+            'datetime': int_attr('DateAndTime'),
+            'image': int_attr('Image'),
+            'types': _text_children(elem, 'Type'),
+            'positions': _text_children(elem, 'PositionOption'),
+            'text_types': _text_children(text_option, 'Type'),
+            'date_formats': _text_children(text_option, 'DateFormat'),
+            'time_formats': _text_children(text_option, 'TimeFormat'),
+            'font_size_min': _int_or_none(_path_text(text_option, 'FontSizeRange', 'Min')) if text_option is not None else None,
+            'font_size_max': _int_or_none(_path_text(text_option, 'FontSizeRange', 'Max')) if text_option is not None else None,
+        }
+
+    @staticmethod
+    def _parse_osd(node: ET.Element) -> dict:
+        pos = _child(node, 'Position')
+        pos_el = _child(pos, 'Pos') if pos is not None else None
+        text = _child(node, 'TextString')
+        return {
+            'token': node.attrib.get('token', ''),
+            'type': _path_text(node, 'Type') or 'Text',
+            'text_type': _path_text(text, 'Type') if text is not None else None,
+            'plain_text': _path_text(text, 'PlainText') if text is not None else None,
+            'date_format': _path_text(text, 'DateFormat') if text is not None else None,
+            'time_format': _path_text(text, 'TimeFormat') if text is not None else None,
+            'position_type': _path_text(pos, 'Type') if pos is not None else None,
+            'x': _float_or_none(pos_el.attrib.get('x')) if pos_el is not None else None,
+            'y': _float_or_none(pos_el.attrib.get('y')) if pos_el is not None else None,
+        }
+
+    def get_osd_info(self) -> dict:
+        media, config_token = self._osd_context()
+        options_body = (
+            f'<trt:GetOSDOptions xmlns:trt="{MEDIA_NS}">'
+            f'<trt:VideoSourceConfigurationToken>{escape(config_token)}</trt:VideoSourceConfigurationToken>'
+            f'</trt:GetOSDOptions>'
+        )
+        options_root = self._call(media, MEDIA_NS, 'GetOSDOptions', options_body)
+        options_el = _find(options_root, 'OSDOptions')
+        if options_el is None:
+            raise OnvifUnsupportedError('Camera does not support ONVIF OSD')
+        osds_root = self._call(media, MEDIA_NS, 'GetOSDs', f'<trt:GetOSDs xmlns:trt="{MEDIA_NS}"/>')
+        osds = [self._parse_osd(node) for node in osds_root.iter() if _local(node.tag) == 'OSDs']
+        return {
+            'options': self._parse_osd_options(options_el),
+            'osds': osds,
+            'video_source_config_token': config_token,
+        }
+
+    @staticmethod
+    def _osd_payload(config_token: str, data: dict) -> str:
+        position_type = data.get('position_type') or 'UpperLeft'
+        x, y = data.get('x'), data.get('y')
+        position_xml = f'<tt:Position><tt:Type>{escape(position_type)}</tt:Type>'
+        if x is not None and y is not None:
+            position_xml += f'<tt:Pos x="{float(x):g}" y="{float(y):g}"/>'
+        position_xml += '</tt:Position>'
+
+        text_type = data.get('text_type') or 'Plain'
+        text_xml = f'<tt:TextString><tt:Type>{escape(text_type)}</tt:Type>'
+        if text_type == 'Plain':
+            text_xml += f'<tt:PlainText>{escape(data.get("plain_text") or "")}</tt:PlainText>'
+        else:
+            if data.get('date_format'):
+                text_xml += f'<tt:DateFormat>{escape(data["date_format"])}</tt:DateFormat>'
+            if data.get('time_format'):
+                text_xml += f'<tt:TimeFormat>{escape(data["time_format"])}</tt:TimeFormat>'
+        text_xml += '</tt:TextString>'
+
+        return (
+            f'<tt:VideoSourceConfigurationToken>{escape(config_token)}</tt:VideoSourceConfigurationToken>'
+            f'<tt:Type>{escape(data.get("type") or "Text")}</tt:Type>'
+            f'{position_xml}{text_xml}'
+        )
+
+    def save_osd(self, data: dict) -> None:
+        media, config_token = self._osd_context()
+        payload = self._osd_payload(config_token, data)
+        token = data.get('token')
+        if token:
+            body = (
+                f'<trt:SetOSD xmlns:trt="{MEDIA_NS}" xmlns:tt="{SCHEMA_NS}">'
+                f'<trt:OSD token="{escape(token)}">{payload}</trt:OSD>'
+                f'</trt:SetOSD>'
+            )
+            self._call(media, MEDIA_NS, 'SetOSD', body)
+        else:
+            body = (
+                f'<trt:CreateOSD xmlns:trt="{MEDIA_NS}" xmlns:tt="{SCHEMA_NS}">'
+                f'<trt:OSD>{payload}</trt:OSD>'
+                f'</trt:CreateOSD>'
+            )
+            self._call(media, MEDIA_NS, 'CreateOSD', body)
+
+    def delete_osd(self, token: str) -> None:
+        media, _ = self._osd_context()
+        body = (
+            f'<trt:DeleteOSD xmlns:trt="{MEDIA_NS}">'
+            f'<trt:OSDToken>{escape(token)}</trt:OSDToken>'
+            f'</trt:DeleteOSD>'
+        )
+        self._call(media, MEDIA_NS, 'DeleteOSD', body)

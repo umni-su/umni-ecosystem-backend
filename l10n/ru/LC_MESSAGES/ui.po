@@ -2791,3 +2791,66 @@ msgstr "Камера удалена"
 
 msgid "Failed to delete camera"
 msgstr "Не удалось удалить камеру"
+
+msgid "Image settings"
+msgstr "Настройки изображения"
+
+msgid "Contrast"
+msgstr "Контраст"
+
+msgid "Saturation"
+msgstr "Насыщенность"
+
+msgid "Sharpness"
+msgstr "Резкость"
+
+msgid "Backlight"
+msgstr "Компенсация фоновой засветки"
+
+msgid "Backlight level"
+msgstr "Уровень подсветки"
+
+msgid "Exposure"
+msgstr "Экспозиция"
+
+msgid "WDR"
+msgstr "WDR"
+
+msgid "WDR level"
+msgstr "Уровень WDR"
+
+msgid "White balance"
+msgstr "Баланс белого"
+
+msgid "IR cut filter"
+msgstr "ИК-фильтр"
+
+msgid "Add OSD"
+msgstr "Добавить OSD"
+
+msgid "Edit OSD"
+msgstr "Изменить OSD"
+
+msgid "Delete OSD"
+msgstr "Удалить OSD"
+
+msgid "OSD text type"
+msgstr "Тип текста OSD"
+
+msgid "OSD element will be removed from the camera"
+msgstr "Элемент OSD будет удалён с камеры"
+
+msgid "No OSD configured"
+msgstr "OSD не настроены"
+
+msgid "Text"
+msgstr "Текст"
+
+msgid "Date format"
+msgstr "Формат даты"
+
+msgid "Time format"
+msgstr "Формат времени"
+
+msgid "Position"
+msgstr "Позиция"

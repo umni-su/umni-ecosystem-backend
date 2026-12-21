@@ -29,6 +29,11 @@ from classes.onvif.discovery import discover_onvif
 from classes.onvif.models import (
     OnvifDiscoveredDeviceModel,
     OnvifDiscoverResponse,
+    OnvifImagingInfoResponse,
+    OnvifImagingUpdateRequest,
+    OnvifOsdDeleteRequest,
+    OnvifOsdInfoResponse,
+    OnvifOsdSaveRequest,
     OnvifProbeRequest,
     OnvifProbeResponse,
     OnvifPtzGotoRequest,
@@ -218,6 +223,63 @@ def goto_camera_preset(
     except OnvifError as e:
         raise HTTPException(status_code=502, detail=str(e))
     return SuccessResponse(success=True)
+
+
+@cameras.get('/{camera_id}/onvif/imaging', response_model=OnvifImagingInfoResponse)
+def get_camera_imaging(
+        camera_id: int,
+        user: Annotated[UserResponseOut, Depends(check_permission("cameras:view"))]
+):
+    camera = _get_camera_or_404(camera_id)
+    return OnvifService.imaging_info(camera)
+
+
+@cameras.put('/{camera_id}/onvif/imaging', response_model=OnvifImagingInfoResponse)
+def update_camera_imaging(
+        camera_id: int,
+        model: OnvifImagingUpdateRequest,
+        user: Annotated[UserResponseOut, Depends(check_permission("cameras:update"))]
+):
+    camera = _get_camera_or_404(camera_id)
+    try:
+        return OnvifService.imaging_update(camera, model)
+    except OnvifError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@cameras.get('/{camera_id}/onvif/osd', response_model=OnvifOsdInfoResponse)
+def get_camera_osd(
+        camera_id: int,
+        user: Annotated[UserResponseOut, Depends(check_permission("cameras:view"))]
+):
+    camera = _get_camera_or_404(camera_id)
+    return OnvifService.osd_info(camera)
+
+
+@cameras.post('/{camera_id}/onvif/osd', response_model=OnvifOsdInfoResponse)
+def save_camera_osd(
+        camera_id: int,
+        model: OnvifOsdSaveRequest,
+        user: Annotated[UserResponseOut, Depends(check_permission("cameras:update"))]
+):
+    camera = _get_camera_or_404(camera_id)
+    try:
+        return OnvifService.osd_save(camera, model)
+    except OnvifError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@cameras.delete('/{camera_id}/onvif/osd', response_model=OnvifOsdInfoResponse)
+def delete_camera_osd(
+        camera_id: int,
+        model: OnvifOsdDeleteRequest,
+        user: Annotated[UserResponseOut, Depends(check_permission("cameras:update"))]
+):
+    camera = _get_camera_or_404(camera_id)
+    try:
+        return OnvifService.osd_delete(camera, model.token)
+    except OnvifError as e:
+        raise HTTPException(status_code=502, detail=str(e))
 
 
 @cameras.get('/{camera_id}/metrics/history')

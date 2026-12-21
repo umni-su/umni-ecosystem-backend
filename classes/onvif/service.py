@@ -23,6 +23,14 @@ from classes.logger.logger_types import LoggerType
 from classes.onvif.client import OnvifClient, OnvifError, OnvifUnsupportedError, PtzTarget
 from classes.onvif.models import (
     OnvifDeviceInfoModel,
+    OnvifImagingInfoResponse,
+    OnvifImagingOptionsModel,
+    OnvifImagingSettingsModel,
+    OnvifImagingUpdateRequest,
+    OnvifOsdInfoResponse,
+    OnvifOsdItemModel,
+    OnvifOsdOptionsModel,
+    OnvifOsdSaveRequest,
     OnvifPresetModel,
     OnvifProbeResponse,
     OnvifProfileModel,
@@ -259,3 +267,65 @@ class OnvifService:
                 if attempt:
                     raise
                 Logger.warn(f'[{camera.name}] ONVIF GotoPreset retry: {e}', LoggerType.CAMERAS)
+
+    # ---------- Imaging и OSD ----------
+
+    @staticmethod
+    def _build_imaging_response(data: dict) -> OnvifImagingInfoResponse:
+        return OnvifImagingInfoResponse(
+            supported=True,
+            settings=OnvifImagingSettingsModel.model_validate(data.get('settings') or {}),
+            options=OnvifImagingOptionsModel.model_validate(data.get('options') or {}),
+        )
+
+    @classmethod
+    def imaging_info(cls, camera: "CameraModelWithRelations") -> OnvifImagingInfoResponse:
+        try:
+            data = cls._camera_client(camera).get_imaging_info()
+            return cls._build_imaging_response(data)
+        except OnvifError as e:
+            Logger.warn(f'[{camera.name}] ONVIF imaging unavailable: {e}', LoggerType.CAMERAS)
+            return OnvifImagingInfoResponse(supported=False)
+
+    @classmethod
+    def imaging_update(
+            cls,
+            camera: "CameraModelWithRelations",
+            request: OnvifImagingUpdateRequest,
+    ) -> OnvifImagingInfoResponse:
+        patch = request.model_dump(exclude_none=True)
+        data = cls._camera_client(camera).update_imaging(patch)
+        return cls._build_imaging_response(data)
+
+    @staticmethod
+    def _build_osd_response(data: dict) -> OnvifOsdInfoResponse:
+        return OnvifOsdInfoResponse(
+            supported=True,
+            osds=[OnvifOsdItemModel.model_validate(item) for item in data.get('osds') or []],
+            options=OnvifOsdOptionsModel.model_validate(data.get('options') or {}),
+        )
+
+    @classmethod
+    def osd_info(cls, camera: "CameraModelWithRelations") -> OnvifOsdInfoResponse:
+        try:
+            data = cls._camera_client(camera).get_osd_info()
+            return cls._build_osd_response(data)
+        except OnvifError as e:
+            Logger.warn(f'[{camera.name}] ONVIF OSD unavailable: {e}', LoggerType.CAMERAS)
+            return OnvifOsdInfoResponse(supported=False)
+
+    @classmethod
+    def osd_save(
+            cls,
+            camera: "CameraModelWithRelations",
+            request: OnvifOsdSaveRequest,
+    ) -> OnvifOsdInfoResponse:
+        client = cls._camera_client(camera)
+        client.save_osd(request.model_dump())
+        return cls._build_osd_response(client.get_osd_info())
+
+    @classmethod
+    def osd_delete(cls, camera: "CameraModelWithRelations", token: str) -> OnvifOsdInfoResponse:
+        client = cls._camera_client(camera)
+        client.delete_osd(token)
+        return cls._build_osd_response(client.get_osd_info())
