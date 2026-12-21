@@ -53,6 +53,31 @@ class WebRTCManager:
             return list(cls._sessions)
 
     @classmethod
+    def close_camera_sessions(cls, camera_id: int) -> None:
+        """Закрывает WebRTC-сессии всех зрителей конкретной камеры."""
+        sessions = [
+            session for session in cls.sessions_snapshot()
+            if getattr(session, 'camera_id', None) == camera_id
+        ]
+        if not sessions:
+            return
+        with cls._lock:
+            for session in sessions:
+                cls._sessions.discard(session)
+        loop = cls._loop
+        for session in sessions:
+            try:
+                if loop is not None and loop.is_running() and not loop.is_closed():
+                    asyncio.run_coroutine_threadsafe(session.close(), loop)
+                else:
+                    Logger.debug(
+                        f"[webrtc] event loop unavailable, session {session.session_id} left to GC",
+                        LoggerType.CAMERAS,
+                    )
+            except Exception as e:
+                Logger.debug(f"[webrtc] failed to close session: {e}", LoggerType.CAMERAS)
+
+    @classmethod
     def shutdown(cls) -> None:
         """Закрывает все активные сессии (вызывается при завершении приложения)."""
         sessions = cls.sessions_snapshot()

@@ -2743,3 +2743,51 @@ msgstr "Выключить звук"
 
 msgid "Unmute"
 msgstr "Включить звук"
+
+msgid "Standard ONVIF"
+msgstr "Стандартный ONVIF"
+
+msgid "Alternative"
+msgstr "Альтернативный"
+
+msgid "Tapo / TP-Link"
+msgstr "Tapo / TP-Link"
+
+msgid "Xiongmai / generic"
+msgstr "Xiongmai / универсальные"
+
+msgid "Other port"
+msgstr "Другой порт"
+
+msgid "Invalid ONVIF port"
+msgstr "Некорректный порт ONVIF"
+
+msgid "Scan ONVIF"
+msgstr "Сканировать ONVIF"
+
+msgid "No ONVIF cameras found"
+msgstr "ONVIF-камеры не найдены"
+
+msgid "Scan failed"
+msgstr "Ошибка сканирования"
+
+msgid "ONVIF cameras found"
+msgstr "Найдены ONVIF-камеры"
+
+msgid "Scanned subnets"
+msgstr "Просканированные подсети"
+
+msgid "Requires authentication"
+msgstr "Требуется авторизация"
+
+msgid "Delete camera"
+msgstr "Удалить камеру"
+
+msgid "Camera and all its recordings, events, zones and files will be deleted"
+msgstr "Камера, все записи, события, зоны и файлы будут удалены"
+
+msgid "Camera deleted"
+msgstr "Камера удалена"
+
+msgid "Failed to delete camera"
+msgstr "Не удалось удалить камеру"

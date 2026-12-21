@@ -60,6 +60,22 @@ class OnvifProbeResponse(BaseModel):
     ptz_profile_token: Optional[str] = None
 
 
+class OnvifDiscoveredDeviceModel(BaseModel):
+    ip: str
+    port: int
+    manufacturer: str = ''
+    model: str = ''
+    firmware: str = ''
+    serial: str = ''
+    requires_auth: bool = False
+
+
+class OnvifDiscoverResponse(BaseModel):
+    devices: list[OnvifDiscoveredDeviceModel] = []
+    scanned_subnets: list[str] = []
+    duration_ms: int = 0
+
+
 class OnvifPresetModel(BaseModel):
     token: str
     name: str

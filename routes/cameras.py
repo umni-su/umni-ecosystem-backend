@@ -25,7 +25,10 @@ from classes.l10n.l10n import _
 from classes.logger.logger import Logger
 from classes.logger.logger_types import LoggerType
 from classes.onvif import OnvifError, OnvifService
+from classes.onvif.discovery import discover_onvif
 from classes.onvif.models import (
+    OnvifDiscoveredDeviceModel,
+    OnvifDiscoverResponse,
     OnvifProbeRequest,
     OnvifProbeResponse,
     OnvifPtzGotoRequest,
@@ -51,6 +54,8 @@ from responses.user import UserResponseOut
 from starlette.exceptions import HTTPException
 
 from services.cameras.classes.stream_registry import StreamRegistry
+from services.cameras.metrics_service import CameraMetricsService
+from services.cameras.webrtc.manager import WebRTCManager
 
 tag = "cameras"
 cameras = APIRouter(
@@ -134,6 +139,15 @@ def _get_camera_or_404(camera_id: int) -> CameraModelWithRelations:
     if camera is None:
         raise HTTPException(status_code=404, detail="Camera not found")
     return camera
+
+
+@cameras.post('/onvif/discover', response_model=OnvifDiscoverResponse)
+def onvif_discover(
+        user: Annotated[UserResponseOut, Depends(
+            check_any_permission("cameras:create", "cameras:update")
+        )]
+):
+    return discover_onvif()
 
 
 @cameras.post('/onvif/probe', response_model=OnvifProbeResponse)
@@ -246,6 +260,7 @@ def delete_camera(
     if camera is None:
         raise HTTPException(status_code=404, detail="Camera not found")
 
+    WebRTCManager.close_camera_sessions(camera_id)
     stream = StreamRegistry.find_by_camera_id(camera_id)
     if stream is not None:
         try:
@@ -255,8 +270,11 @@ def delete_camera(
         StreamRegistry.remove_stream(stream)
         stream.unregister()
 
-    if not CameraRepository.delete_camera(camera_id):
+    files = CameraRepository.delete_camera(camera_id)
+    if files is None:
         raise HTTPException(status_code=500, detail="Failed to delete camera")
+    CameraStorage.remove_camera_files(camera, files)
+    CameraMetricsService.forget(camera_id)
     return SuccessResponse(success=True)
 
 

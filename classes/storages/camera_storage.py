@@ -16,6 +16,7 @@ import time
 
 import cv2
 import os
+import shutil
 from datetime import datetime
 from typing import TYPE_CHECKING
 from numpy import ndarray
@@ -158,6 +159,36 @@ class CameraStorage(StorageBase):
         except Exception as e:
             Logger.err(str(e), LoggerType.CAMERAS)
             return cls.image_response_from_bytes(get_no_signal_frame(width=width))
+
+    @classmethod
+    def remove_camera_files(cls, camera: "CameraModelWithRelations", paths: list[str] | None = None) -> None:
+        """Удаляет файлы событий/записей и каталог камеры в хранилище (best-effort)."""
+        storage_root: str | None = None
+        try:
+            storage_root = os.path.abspath(StorageFacade.local_path(camera.storage))
+        except Exception as e:
+            Logger.err(f"[{camera.name}] remove_camera_files storage error: {e}", LoggerType.CAMERAS)
+
+        files = list(paths or [])
+        if storage_root and camera.cover:
+            cover_path = camera.cover if os.path.isabs(camera.cover) else os.path.join(storage_root, camera.cover)
+            files.append(cover_path)
+        for path in files:
+            try:
+                if path and os.path.isfile(path):
+                    os.remove(path)
+            except Exception as e:
+                Logger.err(f"[{camera.name}] remove file error ({path}): {e}", LoggerType.CAMERAS)
+
+        if storage_root:
+            try:
+                cam_dir = os.path.abspath(cls.camera_path(camera))
+                root_norm = os.path.normcase(storage_root)
+                dir_norm = os.path.normcase(cam_dir)
+                if os.path.commonpath([root_norm, dir_norm]) == root_norm and os.path.isdir(cam_dir):
+                    shutil.rmtree(cam_dir)
+            except Exception as e:
+                Logger.err(f"[{camera.name}] remove camera dir error: {e}", LoggerType.CAMERAS)
 
     @classmethod
     def camera_path(cls, camera: "CameraModelWithRelations"):

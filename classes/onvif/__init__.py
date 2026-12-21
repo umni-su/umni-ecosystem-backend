@@ -14,9 +14,11 @@
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 from classes.onvif.client import OnvifClient, OnvifError, OnvifUnsupportedError, PtzTarget
+from classes.onvif.discovery import STANDARD_ONVIF_PORTS, discover_onvif
 from classes.onvif.service import OnvifService, normalize_rtsp_uri, parse_rtsp_uri
 
 __all__ = [
     'OnvifClient', 'OnvifError', 'OnvifUnsupportedError', 'PtzTarget',
     'OnvifService', 'normalize_rtsp_uri', 'parse_rtsp_uri',
+    'STANDARD_ONVIF_PORTS', 'discover_onvif',
 ]

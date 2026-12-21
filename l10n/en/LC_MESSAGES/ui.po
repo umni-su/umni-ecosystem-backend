@@ -2538,3 +2538,51 @@ msgstr "Mute"
 
 msgid "Unmute"
 msgstr "Unmute"
+
+msgid "Standard ONVIF"
+msgstr "Standard ONVIF"
+
+msgid "Alternative"
+msgstr "Alternative"
+
+msgid "Tapo / TP-Link"
+msgstr "Tapo / TP-Link"
+
+msgid "Xiongmai / generic"
+msgstr "Xiongmai / generic"
+
+msgid "Other port"
+msgstr "Other port"
+
+msgid "Invalid ONVIF port"
+msgstr "Invalid ONVIF port"
+
+msgid "Scan ONVIF"
+msgstr "Scan ONVIF"
+
+msgid "No ONVIF cameras found"
+msgstr "No ONVIF cameras found"
+
+msgid "Scan failed"
+msgstr "Scan failed"
+
+msgid "ONVIF cameras found"
+msgstr "ONVIF cameras found"
+
+msgid "Scanned subnets"
+msgstr "Scanned subnets"
+
+msgid "Requires authentication"
+msgstr "Requires authentication"
+
+msgid "Delete camera"
+msgstr "Delete camera"
+
+msgid "Camera and all its recordings, events, zones and files will be deleted"
+msgstr "Camera and all its recordings, events, zones and files will be deleted"
+
+msgid "Camera deleted"
+msgstr "Camera deleted"
+
+msgid "Failed to delete camera"
+msgstr "Failed to delete camera"

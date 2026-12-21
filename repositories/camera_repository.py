@@ -19,10 +19,13 @@ from config.dependencies import get_ecosystem
 from classes.logger.logger import Logger
 from database.session import write_session, read_session
 from entities.camera import CameraEntity
+from entities.camera_area import CameraAreaEntity
+from entities.camera_event import CameraEventEntity
+from entities.camera_recording import CameraRecordingEntity
 from entities.enums.camera_protocol_enum import CameraProtocolEnum
 from models.camera_model import CameraBaseModel, CameraModelWithRelations
 from repositories.base_repository import BaseRepository
-from sqlmodel import select, col
+from sqlmodel import select, col, delete
 
 
 class CameraRepository(BaseRepository):
@@ -102,17 +105,43 @@ class CameraRepository(BaseRepository):
                 return None
 
     @classmethod
-    def delete_camera(cls, camera_id: int) -> bool:
+    def delete_camera(cls, camera_id: int) -> list[str] | None:
+        """Удаляет камеру и связанные записи, возвращает пути файлов для чистки диска.
+
+        None — камера не найдена или ошибка БД. Пустой список — успех без файлов.
+        """
         with write_session() as sess:
             try:
                 camera = sess.get(CameraEntity, camera_id)
                 if camera is None:
-                    return False
-                sess.delete(camera)
-                return True
+                    return None
+
+                files: list[str] = []
+                events = sess.exec(
+                    select(CameraEventEntity).where(CameraEventEntity.camera_id == camera_id)
+                ).all()
+                for event in events:
+                    for path in (event.original, event.resized):
+                        if path:
+                            files.append(path)
+                recordings = sess.exec(
+                    select(CameraRecordingEntity).where(CameraRecordingEntity.camera_id == camera_id)
+                ).all()
+                for recording in recordings:
+                    if recording.path:
+                        files.append(recording.path)
+
+                # Явный порядок: события ссылаются на записи и зоны (FK NO ACTION)
+                sess.exec(delete(CameraEventEntity).where(CameraEventEntity.camera_id == camera_id))
+                sess.exec(delete(CameraRecordingEntity).where(CameraRecordingEntity.camera_id == camera_id))
+                sess.exec(delete(CameraAreaEntity).where(CameraAreaEntity.camera_id == camera_id))
+                # presence_bindings удалятся каскадом (camera_id/area_id ON DELETE CASCADE)
+                sess.exec(delete(CameraEntity).where(CameraEntity.id == camera_id))
+                sess.flush()
+                return files
             except Exception as e:
-                Logger.err(str(e), LoggerType.APP)
-                return False
+                Logger.err(f"delete_camera error - {e}", LoggerType.CAMERAS)
+                return None
 
     @classmethod
     def set_online(cls, camera_id: int, online: bool = True):

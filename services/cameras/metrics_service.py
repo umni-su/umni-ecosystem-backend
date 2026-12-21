@@ -62,6 +62,12 @@ class CameraMetricsService:
             return dict(point) if point else None
 
     @classmethod
+    def forget(cls, camera_id: int) -> None:
+        with cls._lock:
+            cls._history.pop(camera_id, None)
+            cls._latest.pop(camera_id, None)
+
+    @classmethod
     def get_history(cls, camera_id: int, minutes: int = 10) -> list[dict[str, Any]]:
         cutoff_ms = int((time.time() - max(1, minutes) * 60) * 1000)
         with cls._lock:
