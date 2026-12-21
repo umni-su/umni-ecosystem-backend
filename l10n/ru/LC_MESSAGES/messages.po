@@ -707,8 +707,8 @@ msgstr "Ошибка создания дашборда"
 msgid "System metric"
 msgstr "Метрика системы"
 
-msgid "CPU, RAM or swap usage history"
-msgstr "История загрузки CPU, RAM или swap"
+msgid "CPU, RAM, swap or network usage history"
+msgstr "История загрузки CPU, RAM, swap или сети"
 
 msgid "System disks"
 msgstr "Диски системы"
@@ -823,6 +823,12 @@ msgstr "Система"
 
 msgid "Application"
 msgstr "Приложение"
+
+msgid "Download"
+msgstr "Входящий"
+
+msgid "Upload"
+msgstr "Исходящий"
 
 msgid "Application RAM"
 msgstr "Память приложения"

@@ -842,6 +842,12 @@ msgstr "Освещённость"
 msgid "Lock"
 msgstr "Замок"
 
+msgid "Lock proportions"
+msgstr "Зафиксировать пропорции"
+
+msgid "Unlock proportions"
+msgstr "Разблокировать пропорции"
+
 msgid "Motion"
 msgstr "Движение"
 

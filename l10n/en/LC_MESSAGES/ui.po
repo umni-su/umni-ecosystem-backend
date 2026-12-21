@@ -694,6 +694,12 @@ msgstr "Illuminance"
 msgid "Lock"
 msgstr "Lock"
 
+msgid "Lock proportions"
+msgstr "Lock proportions"
+
+msgid "Unlock proportions"
+msgstr "Unlock proportions"
+
 msgid "Motion"
 msgstr "Motion"
 

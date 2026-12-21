@@ -761,8 +761,8 @@ msgstr "Error creating dashboard"
 msgid "System metric"
 msgstr "System metric"
 
-msgid "CPU, RAM or swap usage history"
-msgstr "CPU, RAM or swap usage history"
+msgid "CPU, RAM, swap or network usage history"
+msgstr "CPU, RAM, swap or network usage history"
 
 msgid "System disks"
 msgstr "System disks"
@@ -877,6 +877,12 @@ msgstr "System"
 
 msgid "Application"
 msgstr "Application"
+
+msgid "Download"
+msgstr "Download"
+
+msgid "Upload"
+msgstr "Upload"
 
 msgid "Application RAM"
 msgstr "Application RAM"

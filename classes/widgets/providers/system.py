@@ -29,6 +29,7 @@ class SystemMetricEnum(str, Enum):
     CPU = 'cpu'
     MEMORY = 'memory'
     SWAP = 'swap'
+    NETWORK = 'network'
 
 
 class SystemMetricOptions(WidgetOptions):
@@ -81,7 +82,7 @@ def _format_duration(seconds: int) -> str:
 class SystemMetricProvider(WidgetProvider):
     type = 'core.system.metric'
     title = 'System metric'
-    description = 'CPU, RAM or swap usage history'
+    description = 'CPU, RAM, swap or network usage history'
     category = 'system'
     render = 'series'
     icon = 'mdi-chart-line'
@@ -97,6 +98,34 @@ class SystemMetricProvider(WidgetProvider):
         info = SysteminfoService.info
         if info is None:
             raise WidgetUnavailableError('System info is not available yet')
+        if options.metric == SystemMetricEnum.NETWORK:
+            net = info.net
+            timestamps = net.timestamps if net else []
+            received = _series(net.received_values if net else [], timestamps, options.points)
+            sent = _series(net.sent_values if net else [], timestamps, options.points)
+            return {
+                'title': 'Network',
+                'points': received,
+                'value': round(float(net.received_rate if net else 0), 2),
+                'unit': 'bytes/s',
+                'axis_min': 0,
+                'series': [
+                    {
+                        'name': _('Download'),
+                        'points': received,
+                        'unit': 'bytes/s',
+                        'axis': 'left',
+                        'color': '#3b82f6',
+                    },
+                    {
+                        'name': _('Upload'),
+                        'points': sent,
+                        'unit': 'bytes/s',
+                        'axis': 'left',
+                        'color': '#10b981',
+                    },
+                ],
+            }
         if options.metric == SystemMetricEnum.CPU:
             values = info.cpu.values
             timestamps = info.cpu.timestamps
