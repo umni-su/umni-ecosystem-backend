@@ -25,13 +25,23 @@ import ipaddress
 import socket
 import time
 from concurrent.futures import ThreadPoolExecutor
+from xml.etree import ElementTree as ET
 
 import psutil
+import requests
 
 from classes.onvif.client import OnvifClient, OnvifError
 from classes.onvif.models import OnvifDiscoveredDeviceModel, OnvifDiscoverResponse
 
 STANDARD_ONVIF_PORTS = (80, 2020, 8899, 8000, 8080)
+
+_SYSTEM_TIME_BODY = (
+    b'<?xml version="1.0" encoding="UTF-8"?>'
+    b'<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope">'
+    b'<s:Body><tds:GetSystemDateAndTime xmlns:tds="http://www.onvif.org/ver10/device/wsdl"/></s:Body>'
+    b'</s:Envelope>'
+)
+_SOAP_HEADERS = {'Content-Type': 'application/soap+xml; charset=utf-8'}
 
 _VIRTUAL_IFACE_HINTS = (
     'vmnet', 'vethernet', 'loopback', 'openvpn', 'wsl',
@@ -101,8 +111,65 @@ async def _scan_open_ports(hosts: list[ipaddress.IPv4Address], ports: tuple[int,
     return found
 
 
+def _soap_probe(ip: str, port: int, path: str = '/onvif/device_service') -> requests.Response:
+    return requests.post(
+        f'http://{ip}:{port}{path}',
+        data=_SYSTEM_TIME_BODY,
+        headers=_SOAP_HEADERS,
+        timeout=1.2,
+    )
+
+
+def _is_soap_onvif_response(response: requests.Response) -> bool:
+    ctype = (response.headers.get('Content-Type') or '').lower()
+    if 'soap+xml' not in ctype and 'text/xml' not in ctype:
+        return False
+    raw = response.text
+    upper = raw[:2048].upper()
+    if '<!DOCTYPE' in upper or '<!ENTITY' in upper:
+        return False
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        return False
+    names = {el.tag.rsplit('}', 1)[-1] for el in root.iter() if isinstance(el.tag, str)}
+    if 'SystemDateAndTime' in names or 'GetSystemDateAndTimeResponse' in names:
+        return True
+    return 'Fault' in names and 'onvif' in raw.lower()
+
+
 def _probe_candidate(pair: tuple[str, int]) -> OnvifDiscoveredDeviceModel | None:
     ip, port = pair
+    # Сначала убеждаемся, что порт отвечает именно ONVIF (SOAP), а не любым HTTP
+    # с Basic-авторизацией (например, Kodi/медиаприставка на 8080).
+    try:
+        probe = _soap_probe(ip, port)
+    except Exception:
+        return None
+
+    if probe.status_code == 200:
+        if not _is_soap_onvif_response(probe):
+            return None
+    elif probe.status_code in (401, 403):
+        if not _is_soap_onvif_response(probe):
+            # Если такой же challenge отдаётся на произвольный путь — это
+            # обычный HTTP-сервис с авторизацией, а не ONVIF.
+            try:
+                alt = _soap_probe(ip, port, '/onvif/__probe__')
+            except Exception:
+                return None
+            challenge = probe.headers.get('WWW-Authenticate') or ''
+            alt_challenge = alt.headers.get('WWW-Authenticate') or ''
+            if (
+                alt.status_code == probe.status_code
+                and challenge
+                and challenge == alt_challenge
+                and not _is_soap_onvif_response(alt)
+            ):
+                return None
+    else:
+        return None
+
     try:
         client = OnvifClient(ip, port, None, None, timeout=_PROBE_TIMEOUT)
         info = client.get_device_information()
@@ -116,9 +183,11 @@ def _probe_candidate(pair: tuple[str, int]) -> OnvifDiscoveredDeviceModel | None
             requires_auth=False,
         )
     except OnvifError as e:
+        # GetSystemDateAndTime уже подтвердил ONVIF; GetDeviceInformation
+        # может требовать WS-Security/HTTP-авторизацию.
         msg = str(e)
         low = msg.lower()
-        if '401' in msg or 'not authorized' in low or 'unauthorized' in low:
+        if any(word in low for word in ('401', '403', 'authorized', 'unauthorized', 'fault', 'security')):
             return OnvifDiscoveredDeviceModel(ip=ip, port=port, requires_auth=True)
         return None
     except Exception:
